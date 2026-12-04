@@ -74,26 +74,35 @@ function hatchCss(color, w, period) { return 'repeating-linear-gradient(45deg,' 
 var KIND = { estimated: 'Estimated', mixed: 'Measured + estimated' };
 // daily count fields, in the order a chart prefers them, and their labels
 var LABEL = { prsMerged: 'PRs merged', commits: 'Work commits', typedMsgs: 'Messages you typed', agentRuns: 'Agent runs' };
+// The change of a comparison row {a, b, ratio}. A stored ratio may be rounded to 0 while b is not 0 (10 -> 0.03
+// is stored as 0), so a stored 0 is worked out from the values: the result is 0 ("stopped") only when b is 0.
+function rowRatio(r) { return r.ratio || (r.a ? r.b / r.a : null); }
 function model(DATA) {
   var M = DATA.meta, D = DATA.daily || [], TOOLS = M.tools || [];
   var m = { M: M, D: D, N: D.length, TOOLS: TOOLS, TOK: TOOLS.filter(function (t) { return t.hasTokens; }), LABEL: LABEL, KIND: KIND };
   m.dates = D.map(function (r) { return r.date; });
-  m.IDX = {}; m.dates.forEach(function (d, i) { m.IDX[d] = i; });
+  m.dayIndexByDate = {}; m.dates.forEach(function (d, i) { m.dayIndexByDate[d] = i; });
   m.col = function (f) { return D.map(function (r) { return r[f]; }); };
   m.known = function (f) { return D.some(function (r) { return r[f] != null; }); };
   // the first of these fields that has data, or undefined
   m.first = function (fields) { return fields.filter(m.known)[0]; };
   // value per day per tool, measured and estimated
-  m.vM = function (k, i) { return (D[i].value || {})[k] || 0; };
-  m.vE = function (k, i) { return (D[i].valueEst || {})[k] || 0; };
-  m.vDay = function (i) { return sum(m.TOK.map(function (t) { return m.vM(t.key, i) + m.vE(t.key, i); })); };
-  m.hasValue = m.TOK.length > 0 && D.some(function (_, i) { return m.vDay(i) > 0; });
+  m.measuredValue = function (k, i) { return (D[i].value || {})[k] || 0; };
+  m.estimatedValue = function (k, i) { return (D[i].valueEst || {})[k] || 0; };
+  m.totalValueForDay = function (i) { return sum(m.TOK.map(function (t) { return m.measuredValue(t.key, i) + m.estimatedValue(t.key, i); })); };
+  // both day series of one tool; a chart decides when it shows the estimated one
+  m.valueSeries = function (k) { return { measured: D.map(function (_, i) { return m.measuredValue(k, i); }), estimated: D.map(function (_, i) { return m.estimatedValue(k, i); }) }; };
+  m.hasValue = m.TOK.length > 0 && D.some(function (_, i) { return m.totalValueForDay(i) > 0; });
+  // the eras that lie in the window: each era's own fields, its first and last day index (i0, i1) and its number n (from 1)
+  m.eras = ((DATA.timeline || {}).eras || []).map(function (e) { return Object.assign({}, e, { i0: m.dayIndexByDate[e.start], i1: m.dayIndexByDate[e.end] }); })
+    .filter(function (e) { return e.i0 != null && e.i1 != null; });
+  m.eras.forEach(function (e, k) { e.n = k + 1; });
   // weeks as lists of day indexes: the ISO weeks of DATA.weekly when present, else 7-day buckets
   var WK = (DATA.weekly || []).filter(function (w) { return w && w.weekStart; });
   m.weeks = [];
   if (WK.length) WK.forEach(function (w) {
     var idx = [];
-    for (var k = 0; k < 7; k++) { var i = m.IDX[F.addDays(w.weekStart, k)]; if (i != null) idx.push(i); }
+    for (var k = 0; k < 7; k++) { var i = m.dayIndexByDate[F.addDays(w.weekStart, k)]; if (i != null) idx.push(i); }
     if (idx.length) m.weeks.push({ idx: idx, start: m.dates[idx[0]] });
   });
   else for (var i = 0; i < m.N; i += 7) { var ix = []; for (var k = i; k < Math.min(m.N, i + 7); k++) ix.push(k); m.weeks.push({ idx: ix, start: m.dates[i] }); }
@@ -101,5 +110,5 @@ function model(DATA) {
   return m;
 }
 
-global.AWC = { NS: NS, S: S, sum: sum, F: F, paint: paint, hatch: hatch, hatchCss: hatchCss, model: model, KIND: KIND, LABEL: LABEL };
+global.AWC = { S: S, sum: sum, F: F, paint: paint, hatch: hatch, hatchCss: hatchCss, model: model, rowRatio: rowRatio };
 })(window);

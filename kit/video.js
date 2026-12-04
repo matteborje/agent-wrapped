@@ -53,12 +53,13 @@ function swatch(legend, paint, label) { var s = add(legend, 'span'); add(s, 'i')
 
 /* ------------------------------------------------------------ charts (all static SVG; the clock only moves clips and sizes) */
 // One stack of segments [{v, fill}] that grows up from base. A segment without a fill takes its group's fill.
-function stack(g, segs, x, base, bw, sc, gap, rx) {
-  var y = base;
+// bar: what every stack of one chart shares: {base: y of the baseline, bw: bar width, sc: px per unit, gap: px between segments, rx}.
+function stack(g, segs, x, bar) {
+  var y = bar.base;
   segs.forEach(function (s) {
     var v = Math.max(0, s.v || 0); if (!v) return;
-    var hh = v * sc; y -= hh;
-    var a = { x: r2(x), y: r2(y), width: r2(bw), height: r2(Math.max(1, hh - (y + hh < base ? gap : 0))), rx: rx };
+    var hh = v * bar.sc; y -= hh;
+    var a = { x: r2(x), y: r2(y), width: r2(bar.bw), height: r2(Math.max(1, hh - (y + hh < bar.base ? bar.gap : 0))), rx: bar.rx };
     S('rect', s.fill ? C.paint(a, s.fill) : a, g);
   });
 }
@@ -70,14 +71,14 @@ function reveal(svg, h) {
 // Day bars on one axis: series [{v:[...], fill}] stacked. to(f) draws the days before day position f (0..N) and puts the playhead there.
 function dayBars(parent, W, h, N, series) {
   var svg = S('svg', { width: W, height: h, viewBox: '0 0 ' + W + ' ' + h }, parent);
-  var step = W / N, bw = Math.max(1, step - (step >= 6 ? 2 : 1)), rx = Math.min(2, bw / 2);
+  var step = W / N, bw = Math.max(1, step - (step >= 6 ? 2 : 1));
   var tot = []; for (var i = 0; i < N; i++) tot.push(sum(series.map(function (s) { return Math.max(0, s.v[i] || 0); })));
-  var sc = (h - 3) / (maxOf(tot) || 1);
+  var bar = { base: h, bw: bw, sc: (h - 3) / (maxOf(tot) || 1), gap: 1, rx: Math.min(2, bw / 2) };
   var ghost = S('g', { style: 'fill:var(--fg);opacity:.13' }, svg), real = reveal(svg, h);
   for (i = 0; i < N; i++) {
     var x = i * step + (step - bw) / 2;
-    stack(ghost, [{ v: tot[i] }], x, h, bw, sc, 0, rx);
-    stack(real.g, series.map(function (s) { return { v: s.v[i], fill: s.fill }; }), x, h, bw, sc, 1, rx);
+    stack(ghost, [{ v: tot[i] }], x, bar);
+    stack(real.g, series.map(function (s) { return { v: s.v[i], fill: s.fill }; }), x, bar);
   }
   S('line', { x1: 0, x2: W, y1: h - .5, y2: h - .5, style: 'stroke:var(--soft);stroke-width:1' }, svg);
   var head = S('line', { x1: 0, x2: 0, y1: -4, y2: h, style: 'stroke:var(--fg);stroke-width:2' }, svg);
@@ -94,9 +95,10 @@ function columns(parent, W, h, cols, o) {
   var n = cols.length, step = W / n, bw = Math.min(step * 0.74, 96);
   var tot = cols.map(function (c) { return sum(c.map(function (s) { return s.v; })); });
   var mx = Math.max(maxOf(tot), o.ref ? o.ref.v * 1.15 : 0) || 1, sc = h / mx;
+  var bar = { base: top + h, bw: bw, sc: sc, gap: 2, rx: Math.min(6, bw / 4) };
   var groups = cols.map(function (c, k) {
     var g = S('g', { style: 'transform-box:fill-box;transform-origin:50% 100%' }, svg);
-    stack(g, c, k * step + (step - bw) / 2, top + h, bw, sc, 2, Math.min(6, bw / 4));
+    stack(g, c, k * step + (step - bw) / 2, bar);
     return g;
   });
   S('line', { x1: 0, x2: W, y1: top + h + .5, y2: top + h + .5, style: 'stroke:var(--soft);stroke-width:2' }, svg);
@@ -154,7 +156,7 @@ function plan(DATA, story, ls) {
     lg.style.marginTop = '1.1em';
     sc.fade(lg, 1.25); if (note) sc.fade(add(sc.tx, 'div', 'fine', F.cap(note)), 1.5);
     var act = ship || m.first(['agentRuns', 'typedMsgs']);
-    var v = act ? m.col(act) : m.hasValue ? m.dates.map(function (_, i) { return m.vDay(i); }) : null;
+    var v = act ? m.col(act) : m.hasValue ? m.dates.map(function (_, i) { return m.totalValueForDay(i); }) : null;
     if (!v) return;
     var ch = dayBars(sc.vz, sc.vz.clientWidth, Math.round(sc.em * (ls ? 11 : 13)), N, [{ v: v, fill: 'var(--ac)' }]);
     var cap = add(sc.vz, 'div', 'cap', (act ? m.LABEL[act] : 'API-equivalent value') + ' per day'); cap.style.marginTop = '.7em';
@@ -208,17 +210,16 @@ function plan(DATA, story, ls) {
   if (m.hasValue) rows.push({ t: 'API-equivalent value', fmt: F.usd, value: true });
   ['typedMsgs', 'agentRuns'].filter(m.known).forEach(function (f) { rows.push({ t: m.LABEL[f], fmt: F.int, series: [{ v: m.col(f), fill: 'var(--fg)' }] }); });
   rows = rows.slice(0, 3);
-  var TL = DATA.timeline || {};
-  var eras = (TL.eras || []).map(function (e) { return { e: e, i0: m.IDX[e.start], i1: m.IDX[e.end] }; }).filter(function (e) { return e.i0 != null && e.i1 != null; });
+  var TL = DATA.timeline || {}, eras = m.eras;
   if (rows.length && N > 1) scene('timeline', 'ink', 9.6, function (sc) {
     var T0 = 1.0, SPAN = 7.0, tAt = function (i) { return T0 + i / N * SPAN; };
     add(sc.tx, 'div', 'ey', 'Your ' + N + ' days, day by day');
     var eb = add(sc.tx, 'div', 'eras'), eraEls = [];
     if (eras.length) eras.forEach(function (x, k) {
       var d = add(eb, 'div');
-      add(d, 'div', 'cap', 'Era ' + (k + 1) + ' of ' + eras.length + ' · ' + F.d(x.e.start) + ' – ' + F.d(x.e.end));
-      var hd = add(d, 'div', 'hd', x.e.name); fit(hd, 2.15);
-      add(d, 'div', 'ln', x.e.oneLine || '');
+      add(d, 'div', 'cap', 'Era ' + x.n + ' of ' + eras.length + ' · ' + F.d(x.start) + ' – ' + F.d(x.end));
+      var hd = add(d, 'div', 'hd', x.name); fit(hd, 2.15);
+      add(d, 'div', 'ln', x.oneLine || '');
       eraEls.push(d);
     }); else { var d0 = add(eb, 'div'); add(d0, 'div', 'hd', 'One axis, every day'); add(d0, 'div', 'ln', range); }
     var W = sc.vz.clientWidth, step = W / N;
@@ -236,22 +237,22 @@ function plan(DATA, story, ls) {
         var legend = add(sc.vz, 'div', 'lg');
         series = [];
         m.TOK.forEach(function (t) {
-          var c = slotC(t.slot), ve = m.dates.map(function (_, i) { return m.vE(t.key, i); });
-          series.push({ v: m.dates.map(function (_, i) { return m.vM(t.key, i); }), fill: c });
+          var c = slotC(t.slot), vs = m.valueSeries(t.key);
+          series.push({ v: vs.measured, fill: c });
           swatch(legend, c, t.label);
-          if (sum(ve) > 0) { series.push({ v: ve, fill: hatchSvg(holder, c) }); swatch(legend, hatchCss(c), t.label + ', estimated'); }
+          if (sum(vs.estimated) > 0) { series.push({ v: vs.estimated, fill: hatchSvg(holder, c) }); swatch(legend, hatchCss(c), t.label + ', estimated'); }
         });
       }
       var ch = dayBars(holder, W, hRow, N, series), cum = [0];
       ch.tot.forEach(function (v, i) { cum.push(cum[i] + v); });
       return { ch: ch, b: b, cum: cum, fmt: r.fmt };
     });
-    var evs = (TL.events || []).filter(function (e) { return m.IDX[e.date] != null; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (b.weight || 1) - (a.weight || 1); });
+    var evs = (TL.events || []).filter(function (e) { return m.dayIndexByDate[e.date] != null; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (b.weight || 1) - (a.weight || 1); });
     var major = evs.filter(function (e) { return (e.weight || 1) >= 3; });
     if (major.length < 3) major = evs.filter(function (e) { return (e.weight || 1) >= 2; });
     // at most one event per 0.9 s of playhead, so each can be read
     var shown = [], lastT = -9;
-    major.forEach(function (e) { var t = tAt(m.IDX[e.date]); if (t - lastT >= .9) { shown.push({ e: e, t: t }); lastT = t; } });
+    major.forEach(function (e) { var t = tAt(m.dayIndexByDate[e.date]); if (t - lastT >= .9) { shown.push({ e: e, t: t }); lastT = t; } });
     var tick = shown.length ? add(sc.vz, 'div', 'tick') : null;
     shown.forEach(function (x) { x.el = add(tick, 'div'); add(x.el, 'span', null, F.d(x.e.date)); x.el.appendChild(document.createTextNode(x.e.title)); });
     sc.fade(eb, .2); sc.fade(sc.vz, .35, .6, .6);
@@ -299,7 +300,7 @@ function plan(DATA, story, ls) {
 
   /* 6. tokens and value */
   if (m.hasValue) scene('value', 'ink', 5.6, function (sc) {
-    var per = m.TOK.map(function (t) { return { t: t, m: sum(m.dates.map(function (_, i) { return m.vM(t.key, i); })), e: sum(m.dates.map(function (_, i) { return m.vE(t.key, i); })) }; });
+    var per = m.TOK.map(function (t) { var vs = m.valueSeries(t.key); return { t: t, m: sum(vs.measured), e: sum(vs.estimated) }; });
     var all = sum(per.map(function (p) { return p.m + p.e; })), est = sum(per.map(function (p) { return p.e; }));
     var tkE = (T.tokens || {}).estimated || 0, tk = ((T.tokens || {}).measured || 0) + tkE;
     // when the lead scene already showed the value, lead this scene with the tokens
@@ -313,8 +314,8 @@ function plan(DATA, story, ls) {
     var cols = m.weeks.map(function (w) {
       var st = [];
       per.forEach(function (p, j) {
-        st.push({ v: sum(w.idx.map(function (i) { return m.vM(p.t.key, i); })), fill: toolPaints[j].c });
-        if (toolPaints[j].h) st.push({ v: sum(w.idx.map(function (i) { return m.vE(p.t.key, i); })), fill: toolPaints[j].h });
+        st.push({ v: sum(w.idx.map(function (i) { return m.measuredValue(p.t.key, i); })), fill: toolPaints[j].c });
+        if (toolPaints[j].h) st.push({ v: sum(w.idx.map(function (i) { return m.estimatedValue(p.t.key, i); })), fill: toolPaints[j].h });
       });
       return st;
     });
@@ -335,9 +336,9 @@ function plan(DATA, story, ls) {
     });
   });
 
-  /* 7. how the way of working changed: the first comparison that has two usable rows. A ratio of 0 is usable ("stopped"). */
+  /* 7. how the way of working changed: the first comparison that has two usable rows. A fall to 0 is usable ("stopped"). */
   function usable(src) {
-    return ((src || {}).rows || []).map(function (r) { return { m: r.metric, a: r.a, b: r.b, r: r.ratio != null ? r.ratio : r.a ? r.b / r.a : null }; })
+    return ((src || {}).rows || []).map(function (r) { return { m: r.metric, a: r.a, b: r.b, r: C.rowRatio(r) }; })
       .filter(function (r) { return r.r != null && r.r >= 0 && r.a != null && r.b != null; });
   }
   var cmpSource = [DER.firstVsLast, DER.beforeAfter].filter(function (src) { return usable(src).length >= 2; })[0];
@@ -445,7 +446,7 @@ AWV.mount = function (host, DATA, opts) {
 };
 
 /* ------------------------------------------------------------ the story player (the page uses it)
-   AWV.player(host, DATA, {story}) -> the length of the story in seconds
+   AWV.player(host, DATA, {story}) -> {duration: the length of the story in seconds}
    Tap the right side for the next scene, the left side for the previous one. Space plays and pauses,
    the arrow keys change scene, Home restarts. A step while the story plays starts that scene; a step
    while it is paused shows the scene's finished frame. With prefers-reduced-motion the player never
@@ -519,7 +520,7 @@ AWV.player = function (host, DATA, opts) {
   document.addEventListener('visibilitychange', function () { if (document.hidden && playing) pause(); });
   // poster: the finished first scene
   t = scenes[0].end; draw(); t = 0; label();
-  return stage.duration;
+  return { duration: stage.duration };
 };
 
 global.AWV = AWV;

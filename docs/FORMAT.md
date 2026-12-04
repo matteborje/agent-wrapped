@@ -120,7 +120,7 @@ It uses the same theme rules (host variables, transparent background, runtime li
 | `timeline` | The centrepiece: up to three daily rows on one axis, drawn day by day, with running totals, the era that the playhead is in and the major events as it passes them. | No daily series. |
 | `ship` | The biggest week of merged PRs (or work commits), with every week as a column. | No PR and no commit data. |
 | `value` | API-equivalent value in total, per week and per tool. Estimates are hatched and named. When the lead number is the value already, this scene leads with the tokens. | No tool with token counts. |
-| `work` | Up to four rows of first 30 days against last 30 days (or baseline against window when the first has fewer than two usable rows), with the change. A measure that fell to zero shows as "stopped". | Fewer than two comparable rows in both. |
+| `work` | Up to four rows of first 30 days against last 30 days (or baseline against window when the first has fewer than two usable rows), with the change. A measure that fell to zero shows as "stopped"; one that only rounds to zero shows its real change. | Fewer than two comparable rows in both. |
 | `award-1` to `award-3` | One award each: big number, title, sentence. | No awards. |
 | `record` | The record day: date, headline, up to six stats. | No `derived.recordDay`. |
 | `outro` | The closing line, and what the dollar figures mean. | Never. |

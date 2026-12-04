@@ -8,9 +8,9 @@
 var F = AW.F, H = AW.H, sum = AW.sum, has = AW.has;
 var M = DATA.meta, WK = DATA.weekly || [], K = DATA.keys || {}, DER = DATA.derived || {}, LB = DATA.leaderboards || {};
 var T = DER.totals || {}, BASE = DER.baseline;
-// The day model that the story kit also uses: days, tools, and value per day per tool (measured vM, estimated vE).
-var MODEL = AW.model(DATA), D = MODEL.D, N = MODEL.N, DATES = MODEL.dates, IDX = MODEL.IDX, TOOLS = MODEL.TOOLS, TOK = MODEL.TOK;
-var col = MODEL.col, known = MODEL.known, vM = MODEL.vM, vE = MODEL.vE, vDay = MODEL.vDay, LABEL = MODEL.LABEL;
+// The day model that the story kit also uses: days, tools, eras, and value per day per tool (measured and estimated).
+var MODEL = AW.model(DATA), D = MODEL.D, N = MODEL.N, DATES = MODEL.dates, dayIndexByDate = MODEL.dayIndexByDate, TOOLS = MODEL.TOOLS, TOK = MODEL.TOK, ERAS = MODEL.eras;
+var col = MODEL.col, known = MODEL.known, estimatedValue = MODEL.estimatedValue, totalValueForDay = MODEL.totalValueForDay, LABEL = MODEL.LABEL;
 var WIN = M.window, PARTIAL = WIN.lastDayFraction < 1;
 TOOLS.forEach(function (t) { AW.slot(t.key, t.slot); });
 function slotC(n) { return n ? 'var(--s' + n + ')' : 'var(--gm)'; }
@@ -50,11 +50,10 @@ AW.story(DATA, typeof STORY === 'undefined' ? {} : STORY);
 })();
 
 /* ---------------- 01 timeline: one shared day axis */
-var ERAS = ((DATA.timeline || {}).eras || []).map(function (e, k) { return { i0: IDX[e.start], i1: IDX[e.end], n: k + 1, name: e.name, short: e.short, start: e.start, end: e.end, oneLine: e.oneLine, e: e }; }).filter(function (e) { return e.i0 != null && e.i1 != null; });
 function eraOf(i) { for (var k = 0; k < ERAS.length; k++) if (i >= ERAS[k].i0 && i <= ERAS[k].i1) return ERAS[k]; return null; }
 var LANES = ((DATA.timeline || {}).lanes || []);
 var EVBYDAY = {};
-((DATA.timeline || {}).events || []).forEach(function (e) { var i = IDX[e.date]; if (i == null) return; (EVBYDAY[i] = EVBYDAY[i] || []).push(e); });
+((DATA.timeline || {}).events || []).forEach(function (e) { var i = dayIndexByDate[e.date]; if (i == null) return; (EVBYDAY[i] = EVBYDAY[i] || []).push(e); });
 var GROUPS = [];
 Object.keys(EVBYDAY).forEach(function (i) {
   LANES.forEach(function (ln) {
@@ -69,7 +68,7 @@ function eventCards(i) {
   return dayEvents(i).map(function (e) { var lab = LANES.filter(function (l) { return l.key === e.lane; })[0]; var h = e.lane !== last ? lab.label : null; last = e.lane; return { h: h, t: e.title, d: e.detail }; });
 }
 function dayHead(i) { var era = eraOf(i); return { t1: F.dw(DATES[i]) + (i === N - 1 ? lastDayNote() : ''), t2: era ? 'Era ' + era.n + ': ' + era.name : '' }; }
-function eraTip(i) { var era = eraOf(i); return era ? { t1: 'Era ' + era.n + ': ' + era.name, t2: F.d(era.start) + ' – ' + F.d(era.end), evs: [{ d: era.e.oneLine }] } : dayHead(i); }
+function eraTip(i) { var era = eraOf(i); return era ? { t1: 'Era ' + era.n + ': ' + era.name, t2: F.d(era.start) + ' – ' + F.d(era.end), evs: [{ d: era.oneLine }] } : dayHead(i); }
 (function () {
   var rowsNamed = [known('prsMerged') && 'merged PRs', TOK.length && 'API-equivalent value', known('typedMsgs') && 'the messages you typed', known('agentRuns') && 'the agent runs'].filter(Boolean);
   var listed = rowsNamed.length > 1 ? rowsNamed.slice(0, -1).join(', ') + ' and ' + rowsNamed[rowsNamed.length - 1] : rowsNamed.join('');
@@ -82,14 +81,14 @@ function eraTip(i) { var era = eraOf(i); return era ? { t1: 'Era ' + era.n + ': 
   if (TOK.length) {
     var layers = [], leg = [];
     TOK.forEach(function (t) {
-      var c = AW.c(t.key);
-      layers.push({ v: DATES.map(function (_, i) { return vM(t.key, i); }), fill: c, op: .3, c: c });
+      var c = AW.c(t.key), vs = MODEL.valueSeries(t.key);
+      layers.push({ v: vs.measured, fill: c, op: .3, c: c });
       leg.push({ n: t.label, c: c });
-      if (ESTS.some(function (e) { return e.tool === t.key; })) { layers.push({ v: DATES.map(function (_, i) { return vE(t.key, i); }), fill: AW.hatch(c), c: c }); leg.push({ n: t.label + ', estimated', c: AW.hatch(c) }); }
+      if (ESTS.some(function (e) { return e.tool === t.key; })) { layers.push({ v: vs.estimated, fill: AW.hatch(c), c: c }); leg.push({ n: t.label + ', estimated', c: AW.hatch(c) }); }
     });
     // the bracket over the first estimate; its amount is the estimate of that tool on the days shown
-    var est0 = ESTS[0], e0 = est0 && IDX[est0.start] != null ? IDX[est0.start] : null, e1 = est0 ? (IDX[est0.end] == null ? N - 1 : IDX[est0.end]) : null;
-    var annot = e0 != null ? { i0: e0, i1: e1, ts: 'Estimated', t: function (i0, i1) { return toolLabel(est0.tool) + ' estimated: ' + F.usd(sum(DATES.slice(i0, i1 + 1).map(function (_, k) { return vE(est0.tool, i0 + k); }))); } } : null;
+    var est0 = ESTS[0], e0 = est0 && dayIndexByDate[est0.start] != null ? dayIndexByDate[est0.start] : null, e1 = est0 ? (dayIndexByDate[est0.end] == null ? N - 1 : dayIndexByDate[est0.end]) : null;
+    var annot = e0 != null ? { i0: e0, i1: e1, ts: 'Estimated', t: function (i0, i1) { return toolLabel(est0.tool) + ' estimated: ' + F.usd(sum(DATES.slice(i0, i1 + 1).map(function (_, k) { return estimatedValue(est0.tool, i0 + k); }))); } } : null;
     panels.push({ type: 'stack', title: 'API-equivalent value per day', h: 140, peak: true, fmt: F.usd, fmtT: F.usds, legend: leg, layers: layers, annot: annot });
   }
   if (known('typedMsgs')) panels.push({ type: 'line', title: LABEL.typedMsgs + ' per day', v: col('typedMsgs'), c: 'var(--ink)', h: 56, peak: true, fmt: F.int });
@@ -106,13 +105,13 @@ function eraTip(i) { var era = eraOf(i); return era ? { t1: 'Era ' + era.n + ': 
     note: estNote || null,
     table: function () {
       return { head: ['Date', 'PRs merged', 'Value'].concat(TOK.map(function (t) { return t.label; })).concat(['Estimated', 'Messages typed', 'Agent runs', 'Events']),
-        rows: D.map(function (r, i) { return [r.date, r.prsMerged, F.usd(vDay(i))].concat(TOK.map(function (t) { return r.value[t.key] == null ? '–' : F.usd(r.value[t.key]); })).concat([EST_V ? F.usd(sum(Object.values(r.valueEst || {}))) : '–', r.typedMsgs, r.agentRuns, dayEvents(i).map(function (e) { return e.title; }).join(' | ')]); }) };
+        rows: D.map(function (r, i) { return [r.date, r.prsMerged, F.usd(totalValueForDay(i))].concat(TOK.map(function (t) { return r.value[t.key] == null ? '–' : F.usd(r.value[t.key]); })).concat([EST_V ? F.usd(sum(Object.values(r.valueEst || {}))) : '–', r.typedMsgs, r.agentRuns, dayEvents(i).map(function (e) { return e.title; }).join(' | ')]); }) };
     },
     render: function (host, W) {
       AW.dailyPanels(host, W, {
         dates: DATES, aria: 'Timeline of ' + (range ? range[1] - range[0] + 1 : N) + ' days: eras, events, PRs merged, API-equivalent value, typed messages and agent runs per day',
         eras: ERAS, ticks: MONTH_TICKS, snap: GROUPS.map(function (g) { return g.i; }), panels: panels, range: range,
-        say: function (i) { var ev = dayEvents(i); return F.dw(DATES[i]) + ': ' + (D[i].prsMerged != null ? F.int(D[i].prsMerged) + ' PRs merged, ' : '') + F.usd(vDay(i)) + ' value, ' + F.int(D[i].typedMsgs) + ' messages' + (ev.length ? '. Events: ' + ev.map(function (e) { return e.title; }).join('; ') : '') + '.'; },
+        say: function (i) { var ev = dayEvents(i); return F.dw(DATES[i]) + ': ' + (D[i].prsMerged != null ? F.int(D[i].prsMerged) + ' PRs merged, ' : '') + F.usd(totalValueForDay(i)) + ' value, ' + F.int(D[i].typedMsgs) + ' messages' + (ev.length ? '. Events: ' + ev.map(function (e) { return e.title; }).join('; ') : '') + '.'; },
         tip: function (i, zone) {
           var hd = dayHead(i);
           if (zone === 'eras') return eraTip(i);
@@ -120,8 +119,8 @@ function eraTip(i) { var era = eraOf(i); return era ? { t1: 'Era ' + era.n + ': 
           var r = D[i], rows = [];
           if (r.prsMerged != null) rows.push({ v: F.int(r.prsMerged), l: 'PRs merged' + (r.prsOpened != null ? ' (' + F.int(r.prsOpened) + ' opened)' : '') });
           if (TOK.length) {
-            var anyEst = TOK.some(function (t) { return vE(t.key, i); });
-            rows.push({ v: F.usd(vDay(i)), l: 'API-equivalent value' + (anyEst ? ', part estimated' : '') });
+            var anyEst = TOK.some(function (t) { return estimatedValue(t.key, i); });
+            rows.push({ v: F.usd(totalValueForDay(i)), l: 'API-equivalent value' + (anyEst ? ', part estimated' : '') });
             TOK.forEach(function (t) {
               if (r.value[t.key] != null) rows.push({ c: AW.c(t.key), v: F.usd(r.value[t.key]), l: t.label });
               if ((r.valueEst || {})[t.key] != null) rows.push({ c: AW.c(t.key), k: 'hatch', v: F.usd(r.valueEst[t.key]), l: t.label + ', estimated' });
@@ -242,7 +241,7 @@ if (known('commits')) (function () {
     }
   });
   var BA = DER.beforeAfter;
-  if (BA) { var bf = AW.figure(s, { title: 'Before → now', sub: BA.note }); AW.ratioTable(bf.plot, { h1: BA.h1, h2: BA.h2, maxR: 10, rows: BA.rows.map(function (r) { return { m: r.metric, a: F.int(r.a), b: F.int(r.b), ratio: r.a ? r.b / r.a : null }; }) }); }
+  if (BA) { var bf = AW.figure(s, { title: 'Before → now', sub: BA.note }); AW.ratioTable(bf.plot, { h1: BA.h1, h2: BA.h2, maxR: 10, rows: BA.rows.map(function (r) { return { m: r.metric, a: F.int(r.a), b: F.int(r.b), ratio: AW.rowRatio(r) }; }) }); }
   if (LB.languages && LB.languages.length) {
     var lf = AW.figure(s, { title: 'Language mix', sub: LB.languagesNote, table: function () { return { head: ['Language', 'Added', 'Deleted', 'Share'], rows: LB.languages.map(function (r) { return [r.language, F.int(r.added), F.int(r.deleted), F.pct(r.share, 1)]; }) }; } });
     lf.plot.style.maxWidth = '640px';
@@ -306,7 +305,7 @@ if (known('typedMsgs')) (function () {
   if (T.agentRuns != null) tl.push({ lab: 'Agent runs per typed message', val: F.dec(T.agentRuns / T.typedMsgs, 1), sub: F.int(T.agentRuns) + ' runs in total.' });
   if (T.typedMsgs != null) tl.push({ lab: 'Messages you typed', val: F.int(T.typedMsgs), sub: F.dec(T.typedMsgs / N, 1) + ' per day.' });
   if (tl.length) AW.tiles(s, tl);
-  if (FL) { var ff = AW.figure(s, { title: FL.h1 + ' vs ' + FL.h2, sub: 'Per-day averages. The bar shows the change on a log scale.', note: FL.note }); AW.ratioTable(ff.plot, { h1: FL.h1, h2: FL.h2, maxR: 20, rows: FL.rows.map(function (r) { return { m: r.metric, a: F.dec(r.a, 1), b: F.dec(r.b, 1), ratio: r.ratio }; }) }); }
+  if (FL) { var ff = AW.figure(s, { title: FL.h1 + ' vs ' + FL.h2, sub: 'Per-day averages. The bar shows the change on a log scale.', note: FL.note }); AW.ratioTable(ff.plot, { h1: FL.h1, h2: FL.h2, maxR: 20, rows: FL.rows.map(function (r) { return { m: r.metric, a: F.dec(r.a, 1), b: F.dec(r.b, 1), ratio: AW.rowRatio(r) }; }) }); }
   var CT = K.toolMix || [];
   if (CT.length && WK[0].toolMix) AW.figure(s, {
     title: 'Tool calls by type, per week', sub: 'Share of agent tool calls.', legend: CT.map(function (c) { return { n: c.label, c: slotC(c.slot) }; }),
@@ -344,7 +343,7 @@ if (known('typedMsgs')) (function () {
 if (DER.setup) (function () {
   var SU = DER.setup, sd = SU.daily;
   var s = AW.section(next(), 'Your setup evolved', 'Rules, skills and hooks changed with the way you worked. Same day axis and eras as the timeline.', null, 'Setup');
-  var hooks = (SU.hookChanges || []).map(function (c) { return { i: IDX[c.date], filled: c.change === 'added', c: c }; }).filter(function (h) { return h.i != null; });
+  var hooks = (SU.hookChanges || []).map(function (c) { return { i: dayIndexByDate[c.date], filled: c.change === 'added', c: c }; }).filter(function (h) { return h.i != null; });
   var HBY = {}; hooks.forEach(function (h) { (HBY[h.i] = HBY[h.i] || []).push(h.c); });
   var panels = [];
   if (ERAS.length) panels.push({ type: 'eras', h: 22, eras: ERAS, gap: 12 });
@@ -371,7 +370,7 @@ if (DER.setup) (function () {
   if (SU.tiles && SU.tiles.length) AW.tiles(s, SU.tiles.map(function (t) { return { lab: t.label, val: t.value, sub: t.sub }; }));
   if (ERAS.length) {
     s.appendChild(H('div', { class: 'fig-t', text: 'The ' + ERAS.length + ' eras', style: { marginBottom: '4px' } }));
-    AW.eraRows(s, ERAS.map(function (e) { return { n: e.n, name: e.name, start: e.start, end: e.end, oneLine: e.e.oneLine, meta: F.d(e.start) + ' – ' + F.d(e.end) + ' · ' + (e.i1 - e.i0 + 1) + ' days' + (e.e.stats ? ' · ' + e.e.stats : '') }; }));
+    AW.eraRows(s, ERAS.map(function (e) { return { n: e.n, name: e.name, start: e.start, end: e.end, oneLine: e.oneLine, meta: F.d(e.start) + ' – ' + F.d(e.end) + ' · ' + (e.i1 - e.i0 + 1) + ' days' + (e.stats ? ' · ' + e.stats : '') }; }));
   }
 })();
 

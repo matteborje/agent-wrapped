@@ -56,7 +56,8 @@ function H(tag, attrs, kids) {
 }
 AW.H = H; AW.S = S;
 // AW.F: number and date formats. AW.model(DATA): the day and week accessors of an insights.json.
-AW.F = F; AW.sum = C.sum; AW.model = C.model;
+// AW.rowRatio(row): the change of a comparison row {a, b, ratio}; 0 only when b is 0.
+AW.F = F; AW.sum = C.sum; AW.model = C.model; AW.rowRatio = C.rowRatio;
 
 AW.has = function (v) { return v != null && !(Array.isArray(v) && !v.length); };
 function argmax(a) { var b = 0; for (var i = 1; i < a.length; i++) if ((a[i] || 0) > (a[b] || 0)) b = i; return b; }
@@ -212,8 +213,8 @@ AW.story = function (data, options) {
   top.classList.add('has-story');
   top.appendChild(host);
   try {
-    var seconds = global.AWV.player(host, data, { story: options || {} });
-    host.appendChild(H('div', { class: 'cap', text: 'Your story, ' + Math.round(seconds) + ' seconds. Tap the right side for the next scene, the left side to go back.' }));
+    var player = global.AWV.player(host, data, { story: options || {} });
+    host.appendChild(H('div', { class: 'cap', text: 'Your story, ' + Math.round(player.duration) + ' seconds. Tap the right side for the next scene, the left side to go back.' }));
   } catch (e) { top.classList.remove('has-story'); host.remove(); if (global.console) console.warn('story player left out: ' + e.message); }
 };
 // A numbered section. Returns the <section>. Pass num null for an unnumbered section.
@@ -490,16 +491,22 @@ AW.dailyPanels = function (host, W, cfg) {
   var cut = function (v) { return v.slice(a, b + 1); };
   var spans = function (list) { return (list || []).filter(function (e) { return e.i1 >= a && e.i0 <= b; }).map(function (e) { return Object.assign({}, e, { i0: Math.max(e.i0, a) - a, i1: Math.min(e.i1, b) - a }); }); };
   var points = function (list) { return list.filter(function (p) { return p.i >= a && p.i <= b; }).map(function (p) { return Object.assign({}, p, { i: p.i - a }); }); };
-  var panels = cfg.panels.map(function (p) {
-    var q = Object.assign({}, p);
-    if (p.v) q.v = cut(p.v);
-    if (p.layers) q.layers = p.layers.map(function (la) { return Object.assign({}, la, { v: cut(la.v) }); });
-    if (p.eras) q.eras = spans(p.eras);
-    if (p.groups) q.groups = points(p.groups);
-    if (p.items) q.items = points(p.items);
-    if (p.annot) q.annot = spans([p.annot])[0];
-    return q;
-  });
+  // What each panel type holds per day, cut to the days shown. A new type adds its cut here and its drawing below;
+  // a type without a cut stops the chart. Callbacks keep whole-window day indexes: the cut puts the offset back.
+  var series = function (p) { return { v: cut(p.v) }; };
+  var CUT = {
+    eras: function (p) { return { eras: spans(p.eras) }; },
+    lanes: function (p) { return { groups: points(p.groups) }; },
+    marks: function (p) { return { items: points(p.items) }; },
+    bars: series, line: series, step: series,
+    stack: function (p) {
+      var an = spans(p.annot ? [p.annot] : [])[0];
+      if (an && typeof an.t === 'function') an.t = function (i0, i1) { return p.annot.t(i0 + a, i1 + a); };
+      return { layers: p.layers.map(function (la) { return Object.assign({}, la, { v: cut(la.v) }); }), annot: an };
+    }
+  };
+  var panels = cfg.panels.map(function (p) { return Object.assign({}, p, CUT[p.type](p)); });
+  var tip = function (i, zone) { return cfg.tip(i + a, zone); }, say = cfg.say && function (i) { return cfg.say(i + a); };
   var eras = spans(cfg.eras), snap = cfg.snap && cfg.snap.filter(function (i) { return i >= a && i <= b; }).map(function (i) { return i - a; });
   var DATES = cut(cfg.dates), IDX = {}; DATES.forEach(function (d, i) { IDX[d] = i; });
   var narrow = W < 540, L = narrow ? 52 : 70, R = 6;
@@ -604,7 +611,7 @@ AW.dailyPanels = function (host, W, cfg) {
       if (p.annot) {
         var ax1 = X(p.annot.i0) - step / 2, ax2 = X(p.annot.i1) + step / 2, ay = l.top + 10;
         S('path', { d: 'M' + ax1 + ',' + (ay + 4) + 'V' + ay + 'H' + ax2 + 'V' + (ay + 4), style: 'fill:none;stroke:var(--axis);stroke-width:1' }, svg);
-        var full = typeof p.annot.t === 'function' ? p.annot.t(p.annot.i0 + a, p.annot.i1 + a) : p.annot.t;
+        var full = typeof p.annot.t === 'function' ? p.annot.t(p.annot.i0, p.annot.i1) : p.annot.t;
         var at = tw(full, 10.5) < ax2 - ax1 - 6 ? full : p.annot.ts;
         if (tw(at, 10.5) < Math.max(ax2 - ax1 + 60, 80)) S('text', { x: Math.max(L + tw(at, 10.5) / 2, (ax1 + ax2) / 2), y: ay + 15, 'text-anchor': 'middle', class: 'pk', text: at }, svg);
       }
@@ -661,7 +668,7 @@ AW.dailyPanels = function (host, W, cfg) {
     cur = i; ch.style.display = '';
     var x = X(i); chl.setAttribute('x1', x); chl.setAttribute('x2', x);
     dots.forEach(function (d) { d.c.setAttribute('cx', x); d.c.setAttribute('cy', d.l.Y(d.l.vals[i] || 0)); });
-    tipShow(cfg.tip(i + a, zone), cx, cy);
+    tipShow(tip(i, zone), cx, cy);
   }
   function pick(ev) {
     var r = svg.getBoundingClientRect(), px = ev.clientX - r.left, py = ev.clientY - r.top;
@@ -687,7 +694,7 @@ AW.dailyPanels = function (host, W, cfg) {
     cur = ev.key === 'Home' ? 0 : ev.key === 'End' ? n - 1 : Math.max(0, Math.min(n - 1, cur + (ev.key === 'ArrowLeft' ? -1 : 1)));
     var r = svg.getBoundingClientRect();
     show(cur, 'data', r.left + X(cur), r.top + 40);
-    if (cfg.say) live.textContent = cfg.say(cur + a);
+    if (say) live.textContent = say(cur);
   };
   host.onfocus = function () { var r = svg.getBoundingClientRect(); show(cur, 'data', r.left + X(cur), r.top + 40); };
   host.onblur = function () { hideCh(); tipHide(); };

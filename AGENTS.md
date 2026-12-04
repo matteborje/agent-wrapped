@@ -12,7 +12,7 @@ The format is fixed (`docs/FORMAT.md`). The fun stats are found per person.
 
 - `skills/agent-wrapped/SKILL.md`: settings round, timestamps, launch, review, show.
 - `workflows/wrapped.js`: the workflow. Plain JS for the Workflow tool: `meta` must be a pure literal; no `Date.now()`, `Math.random()` or argless `new Date()`; no filesystem access.
-- `kit/core.js`: what the page kit and the story kit share (`window.AWC`): number and date formats, the day and week model of an `insights.json`, metric and estimate labels, paint helpers. A format or a definition lives here once. `kit/palette.css`: the one list of colour slots, for the page and the story.
+- `kit/core.js`: what the page kit and the story kit share (`window.AWC`): number and date formats, the day, week and era model of an `insights.json`, metric and estimate labels, the change of a comparison row, paint helpers. A format or a definition lives here once. `kit/manifest.json`: the one list of kit files and their load order, for the page build and the video stage. `kit/palette.css`: the one list of colour slots, for the page and the story.
 - `kit/wrapped.css`, `kit/wrapped.js`: the page kit (`window.AW`). `kit/build.py`: inlines kit, story kit, data, story options and page script into one HTML file. `kit/chat.py`: the compact chat summary. `kit/check_insights.py`: contract check. `kit/check_palette.mjs`: palette check.
 - `kit/video.css`, `kit/video.js`: the story kit (`window.AWV`): the scenes of the video and of the page's story player. Every frame is drawn from a clock value, never from the wall clock. `kit/video.js` alone sets the size of the stage. `kit/video.mjs`: renders the scenes to an MP4 with headless Chrome or Chromium and ffmpeg; no npm packages.
 - `examples/make_demo_insights.py` → `examples/demo-insights.json`: synthetic data for a fictional person. `examples/demo-page.js`: the reference page that every run copies.
@@ -37,6 +37,7 @@ Run these from the repo root:
 
 ```bash
 node tests/workflow-harness.mjs                       # workflow parses; Discover → Collect wiring per machine type
+node tests/core.mjs                                   # the shared model: eras, the change of a comparison row
 python3 examples/make_demo_insights.py -o examples/demo-insights.json
 python3 kit/check_insights.py examples/demo-insights.json
 node kit/check_palette.mjs                             # 0 FAIL required
