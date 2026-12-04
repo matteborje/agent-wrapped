@@ -493,7 +493,6 @@ AW.dailyPanels = function (host, W, cfg) {
   var points = function (list) { return list.filter(function (p) { return p.i >= a && p.i <= b; }).map(function (p) { return Object.assign({}, p, { i: p.i - a }); }); };
   // Each panel type cuts its own day data to the days shown, in its drawing branch below. Callbacks keep
   // whole-window day indexes: the cut puts the offset back.
-  var panels = cfg.panels;
   var tip = function (i, zone) { return cfg.tip(i + a, zone); }, say = cfg.say && function (i) { return cfg.say(i + a); };
   var eras = spans(cfg.eras), snap = cfg.snap && cfg.snap.filter(function (i) { return i >= a && i <= b; }).map(function (i) { return i - a; });
   var DATES = cut(cfg.dates), IDX = {}; DATES.forEach(function (d, i) { IDX[d] = i; });
@@ -501,7 +500,7 @@ AW.dailyPanels = function (host, W, cfg) {
   var n = DATES.length, step = (W - L - R) / n;
   var X = function (i) { return L + (i + .5) * step; };
   var y = 0, lay = [];
-  panels.forEach(function (p) {
+  cfg.panels.forEach(function (p) {
     var head = p.title ? (p.legend && narrow ? 38 : 20) : 0;
     lay.push({ p: p, y0: y, top: y + head, h: p.h });
     y += head + p.h + (p.gap == null ? 14 : p.gap);
@@ -514,6 +513,30 @@ AW.dailyPanels = function (host, W, cfg) {
     var x1 = X(e.i0) - step / 2, x2 = X(e.i1) + step / 2;
     if (k % 2 === 1) S('rect', { x: x1, y: shadeTop, width: x2 - x1, height: bottom - shadeTop, style: 'fill:var(--ink);opacity:.035' }, svg);
   });
+  // The value axis of a bars, stack, line or step panel: scale, grid and ticks. The tooltip reads l.Y and l.vals.
+  var valueAxis = function (l, p, vals) {
+    var vmax = Math.max.apply(null, vals.map(function (v) { return v || 0; }));
+    var pIdx = argmax(vals), pLab = p.peak ? (p.fmt || F.int)(vals[pIdx]) + ' · ' + F.d(DATES[pIdx]) : '';
+    var pW = p.peak ? tw(pLab, 10.5, 550) : 0, pRight = p.peak && X(pIdx) + pW / 2 > W - R - 2;
+    var max = p.max || nice(vmax * (p.peak && !pRight ? 1.2 : 1.04));
+    var Y = function (v) { return l.top + p.h - (v / max) * p.h; };
+    l.Y = Y; l.vals = vals;
+    (p.h < 50 ? [0, max] : [0, max / 2, max]).forEach(function (t) {
+      var yy = Math.round(Y(t)) + .5;
+      S('line', { x1: L, x2: W - R, y1: yy, y2: yy, class: t === 0 ? 'ax' : 'gl' }, svg);
+      S('text', { x: L - 8, y: yy + 3.5, 'text-anchor': 'end', class: 'tk', text: (p.fmtT || p.fmt || F.short)(t) }, svg);
+    });
+    return { Y: Y, vals: vals, pIdx: pIdx, pLab: pLab, pW: pW, pRight: pRight };
+  };
+  // The peak label and the note of a value panel, drawn over its marks.
+  var valueLabels = function (l, p, ax) {
+    if (p.peak) {
+      var px = X(ax.pIdx), pyv = ax.Y(ax.vals[ax.pIdx]);
+      if (ax.pRight) S('text', { x: px - 7, y: pyv + 4, 'text-anchor': 'end', class: 'pk', text: ax.pLab }, svg);
+      else S('text', { x: Math.max(L + ax.pW / 2, px), y: pyv - 6, 'text-anchor': 'middle', class: 'pk', text: ax.pLab }, svg);
+    }
+    if (p.note) S('text', { x: L + 4, y: l.top + 11, class: 'pk', text: p.note }, svg);
+  };
   lay.forEach(function (l) {
     var p = l.p;
     if (p.title) {
@@ -566,52 +589,46 @@ AW.dailyPanels = function (host, W, cfg) {
     if (p.type === 'stack') {
       var an = spans(p.annot ? [p.annot] : [])[0], at0 = p.annot && p.annot.t;
       if (an && typeof at0 === 'function') an.t = function (i0, i1) { return at0(i0 + a, i1 + a); };
-      p = Object.assign({}, p, { layers: p.layers.map(function (la) { return Object.assign({}, la, { v: cut(la.v) }); }), annot: an });
-    } else p = Object.assign({}, p, { v: cut(p.v) });
-    var vals = p.type === 'stack' ? p.layers[0].v.map(function (_, i) { return p.layers.reduce(function (s, la) { return s + (la.v[i] || 0); }, 0); }) : p.v;
-    var vmax = Math.max.apply(null, vals.map(function (v) { return v || 0; }));
-    var pIdx = argmax(vals), pLab = p.peak ? (p.fmt || F.int)(vals[pIdx]) + ' · ' + F.d(DATES[pIdx]) : '';
-    var pW = p.peak ? tw(pLab, 10.5, 550) : 0, pRight = p.peak && X(pIdx) + pW / 2 > W - R - 2;
-    var max = p.max || nice(vmax * (p.peak && !pRight ? 1.2 : 1.04));
-    var Y = function (v) { return l.top + p.h - (v / max) * p.h; };
-    l.Y = Y; l.vals = vals;
-    var tks = p.h < 50 ? [0, max] : [0, max / 2, max];
-    tks.forEach(function (t) {
-      var yy = Math.round(Y(t)) + .5;
-      S('line', { x1: L, x2: W - R, y1: yy, y2: yy, class: t === 0 ? 'ax' : 'gl' }, svg);
-      S('text', { x: L - 8, y: yy + 3.5, 'text-anchor': 'end', class: 'tk', text: (p.fmtT || p.fmt || F.short)(t) }, svg);
-    });
-    if (p.type === 'bars') {
-      var gapb = step >= 5 ? 2 : 1, bw = Math.max(1, Math.min(24, step - gapb));
-      vals.forEach(function (v, i) { if (!v) return; var yy = Y(v); S('path', { d: barPath(X(i) - bw / 2, yy, bw, l.top + p.h - yy, 4), style: 'fill:' + p.c }, svg); });
-    } else if (p.type === 'stack') {
-      var acc = vals.map(function () { return 0; });
-      p.layers.forEach(function (la) {
+      var layers = p.layers.map(function (la) { return Object.assign({}, la, { v: cut(la.v) }); });
+      var Ys = valueAxis(l, p, layers[0].v.map(function (_, i) { return layers.reduce(function (s, la) { return s + (la.v[i] || 0); }, 0); }));
+      var acc = Ys.vals.map(function () { return 0; });
+      layers.forEach(function (la) {
         var lo = acc.slice(), hi = acc.map(function (a, i) { return a + (la.v[i] || 0); });
         var pts = [], i;
-        for (i = 0; i < n; i++) pts.push(X(i).toFixed(1) + ',' + Y(hi[i]).toFixed(1));
-        for (i = n - 1; i >= 0; i--) pts.push(X(i).toFixed(1) + ',' + Y(lo[i]).toFixed(1));
+        for (i = 0; i < n; i++) pts.push(X(i).toFixed(1) + ',' + Ys.Y(hi[i]).toFixed(1));
+        for (i = n - 1; i >= 0; i--) pts.push(X(i).toFixed(1) + ',' + Ys.Y(lo[i]).toFixed(1));
         S('polygon', PA({ points: pts.join(' ') }, la.fill, la.op != null ? 'fill-opacity:' + la.op : ''), svg);
         var d = '', pen = false;
         for (i = 0; i < n; i++) {
           var segOn = i < n - 1 && ((la.v[i] || 0) > 0 || (la.v[i + 1] || 0) > 0);
           var prevOn = i > 0 && ((la.v[i - 1] || 0) > 0 || (la.v[i] || 0) > 0);
-          if (segOn || prevOn) { d += (prevOn && pen ? 'L' : 'M') + X(i).toFixed(1) + ',' + Y(hi[i]).toFixed(1); pen = true; } else pen = false;
+          if (segOn || prevOn) { d += (prevOn && pen ? 'L' : 'M') + X(i).toFixed(1) + ',' + Ys.Y(hi[i]).toFixed(1); pen = true; } else pen = false;
         }
         if (d) S('path', { d: d, style: 'fill:none;stroke:' + la.c + ';stroke-width:2;stroke-linejoin:round;stroke-linecap:round' }, svg);
         acc = hi;
       });
-      if (p.annot) {
-        var ax1 = X(p.annot.i0) - step / 2, ax2 = X(p.annot.i1) + step / 2, ay = l.top + 10;
+      if (an) {
+        var ax1 = X(an.i0) - step / 2, ax2 = X(an.i1) + step / 2, ay = l.top + 10;
         S('path', { d: 'M' + ax1 + ',' + (ay + 4) + 'V' + ay + 'H' + ax2 + 'V' + (ay + 4), style: 'fill:none;stroke:var(--axis);stroke-width:1' }, svg);
-        var full = typeof p.annot.t === 'function' ? p.annot.t(p.annot.i0, p.annot.i1) : p.annot.t;
-        var at = tw(full, 10.5) < ax2 - ax1 - 6 ? full : p.annot.ts;
+        var full = typeof an.t === 'function' ? an.t(an.i0, an.i1) : an.t;
+        var at = tw(full, 10.5) < ax2 - ax1 - 6 ? full : an.ts;
         if (tw(at, 10.5) < Math.max(ax2 - ax1 + 60, 80)) S('text', { x: Math.max(L + tw(at, 10.5) / 2, (ax1 + ax2) / 2), y: ay + 15, 'text-anchor': 'middle', class: 'pk', text: at }, svg);
       }
-    } else if (p.type === 'line' || p.type === 'step') {
+      valueLabels(l, p, Ys);
+      return;
+    }
+    if (p.type === 'bars') {
+      var Yb = valueAxis(l, p, cut(p.v));
+      var gapb = step >= 5 ? 2 : 1, bw = Math.max(1, Math.min(24, step - gapb));
+      Yb.vals.forEach(function (v, i) { if (!v) return; var yy = Yb.Y(v); S('path', { d: barPath(X(i) - bw / 2, yy, bw, l.top + p.h - yy, 4), style: 'fill:' + p.c }, svg); });
+      valueLabels(l, p, Yb);
+      return;
+    }
+    if (p.type === 'line' || p.type === 'step') {
+      var Yl = valueAxis(l, p, cut(p.v));
       var dd = '', area = '', i2;
       for (i2 = 0; i2 < n; i2++) {
-        var v = vals[i2] || 0, xx = X(i2), yv = Y(v);
+        var v = Yl.vals[i2] || 0, xx = X(i2), yv = Yl.Y(v);
         if (p.type === 'step') {
           if (i2 === 0) dd += 'M' + (xx - step / 2).toFixed(1) + ',' + yv.toFixed(1);
           else dd += 'H' + (xx - step / 2).toFixed(1) + 'V' + yv.toFixed(1);
@@ -622,13 +639,10 @@ AW.dailyPanels = function (host, W, cfg) {
       else area = dd + 'V' + (l.top + p.h) + 'H' + (X(0) - step / 2).toFixed(1) + 'Z';
       S('path', { d: area, style: 'fill:' + p.c + ';fill-opacity:.09;stroke:none' }, svg);
       S('path', { d: dd, style: 'fill:none;stroke:' + p.c + ';stroke-width:2;stroke-linejoin:round;stroke-linecap:round' }, svg);
+      valueLabels(l, p, Yl);
+      return;
     }
-    if (p.peak) {
-      var px = X(pIdx), pyv = Y(vals[pIdx]);
-      if (pRight) S('text', { x: px - 7, y: pyv + 4, 'text-anchor': 'end', class: 'pk', text: pLab }, svg);
-      else S('text', { x: Math.max(L + pW / 2, px), y: pyv - 6, 'text-anchor': 'middle', class: 'pk', text: pLab }, svg);
-    }
-    if (p.note) S('text', { x: L + 4, y: l.top + 11, class: 'pk', text: p.note }, svg);
+    throw new Error('AW.dailyPanels: unknown panel type ' + p.type);
   });
   // Every tick gets its mark. It gets its date only where that fits beside the end dates and the tick before it.
   var ends = step > 4.4, lw = function (d) { return tw(F.d(d), 10.5); };
