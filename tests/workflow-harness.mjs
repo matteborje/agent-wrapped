@@ -176,7 +176,10 @@ await test('The video and the page share one story file, and Fix renders the vid
   assert.ok(v.includes(`kit/video.mjs ${dir}/data/insights.json -o ${dir}/wrapped.mp4 --poster ${dir}/wrapped-poster.png --story ${dir}/story.json`), 'video stage must render with the story file')
   assert.ok(v.includes(`-o ${dir}/wrapped.html --story ${dir}/story.json`), 'video stage must rebuild the page with the same story file')
   assert.ok(v.includes('nice -n 15'), 'renders run under nice')
-  assert.ok(f.includes('kit/video.mjs') && f.includes(`--story ${dir}/story.json`), 'fix stage must rebuild the page and render the video with the story file')
+  const build = `-o ${dir}/wrapped.html --story ${dir}/story.json`, render = `kit/video.mjs ${dir}/data/insights.json -o ${dir}/wrapped.mp4 --poster ${dir}/wrapped-poster.png --story ${dir}/story.json`
+  assert.ok(s.calls.find(c => c.label === 'build:page').prompt.includes(build), 'build stage must name the story file that the Video stage writes')
+  assert.ok(f.includes(build), 'fix stage must rebuild the page with the story file')
+  assert.ok(f.includes(render), 'fix stage must render the video with the story file')
   assert.ok(s.calls.find(c => c.label === 'build:page').prompt.includes('${') === false, 'no unfilled template text')
 })
 
@@ -186,7 +189,8 @@ await test('No Chrome or ffmpeg: the run goes on without a video and without a v
   assert.equal(s.result.video, null)
   assert.ok(s.logs.some(l => /No video: ffmpeg not found/.test(l)), 'the reason is logged')
   const f = s.calls.find(c => c.label === 'fix:page').prompt
-  assert.ok(!f.includes('kit/video.mjs') && !f.includes('--story'), 'fix must not render a video that does not exist')
+  assert.ok(!f.includes('kit/video.mjs'), 'fix must not render a video that does not exist')
+  assert.ok(f.includes('--story /r/agent-wrapped/runs/2026-06-01/story.json'), 'fix must rebuild the page with the story file, also without a video')
 })
 
 await test('A collector that returns null is reported as missing and skips its verifier', async () => {

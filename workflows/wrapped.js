@@ -292,7 +292,8 @@ const CHAT = `${DIR}/wrapped-chat.html`
 const VIDEO = `${DIR}/wrapped.mp4`
 const POSTER = `${DIR}/wrapped-poster.png`
 const STORY = `${DIR}/story.json`
-const BUILD_PAGE = `python3 ${REPO}/kit/build.py ${DATA}/insights.json ${DIR}/page.js -o ${HTML}`
+// The page and the video always get the same story file. Until the Video stage writes it, it means "no options".
+const BUILD_PAGE = `python3 ${REPO}/kit/build.py ${DATA}/insights.json ${DIR}/page.js -o ${HTML} --story ${STORY}`
 const RENDER = `nice -n 15 node ${REPO}/kit/video.mjs ${DATA}/insights.json -o ${VIDEO} --poster ${POSTER} --story ${STORY}`
 const BUILD_SCHEMA = {
   type: 'object',
@@ -313,7 +314,7 @@ INPUT: ${DATA}/insights.json (read only this). Synthesis summary: ${synth}
 TASK: Build the Wrapped page for this person in the fixed format of ${REPO}/docs/FORMAT.md. The page is a small web app for viewing the result: a story player at the top, a section bar, an interactive timeline, then the sections.
 1. Read ${REPO}/docs/FORMAT.md (section order, copy voice, visual system, host rules) and the kit API in ${REPO}/kit/wrapped.js. If the "dataviz" skill is available, invoke it and follow it; otherwise follow the visual rules in FORMAT.md.
 2. Copy ${REPO}/examples/demo-page.js to ${DIR}/page.js and adapt it: write the section ledes and notes for THIS person's data, drop charts whose data is null, add a bespoke chart only where the data has a story the reference page cannot tell (use kit helpers; keep the visual system). Keep colour-follows-entity: use the slots in meta.tools and keys. Keep the story player, the section bar and the era buttons of the timeline.
-3. Build: ${BUILD_PAGE} (fails over 512 KB or on any external request). The Video stage adds the story options later.
+3. Build: ${BUILD_PAGE} (fails over 512 KB or on any external request). ${STORY} does not exist yet: the Video stage writes it and builds the page again.
 4. Chat summary: python3 ${REPO}/kit/chat.py ${DATA}/insights.json -o ${CHAT} (<= ~10 KB, under 2000 px tall).
 5. Palette: node ${REPO}/kit/check_palette.mjs must report 0 FAIL. Run the dataviz skill's validator too when it is available.
 6. Check in a real browser: open file://${HTML} (your own tab only; close it when done) at 728 px and 390 px wide, dark and light colour scheme. Save screenshots to ${DIR}/shots/build-*.png and LOOK at them. Fix overlaps, clipped labels, overflow and empty charts. Zero console errors. Hover the timeline and one weekly chart to check tooltips. Play the story once, pick one era button, and click one link in the section bar.
@@ -344,7 +345,7 @@ TASK: Make the story video for this person: a short vertical video (1080 x 1920,
 3. Write ${STORY}: {"awards": [three indexes into insights.awards], "kicker": "...", "outro": "...", "skip": [scene keys]}. Pick the three awards that are the most surprising and the easiest to read in three seconds (short big number, short sentence). "kicker" is the line under the day count on the first scene; "outro" is the last line. Both follow the copy voice in FORMAT.md: second person, plain, no hype, at most 6 words. Skip a scene only when its still reads badly and insights.json cannot be shortened. Run the stills again with --story ${STORY} and look again.
 4. Render, one render at a time: ${RENDER}. If Chrome or ffmpeg is missing, do not install anything: return made=false with the reason in warnings.
 5. Check the file: ffprobe (duration, 1080x1920, no audio stream, size). Extract 10 frames with ffmpeg at even steps plus two frames 0.3 s after a scene starts (a transition), into ${DIR}/shots/video-*.png, and LOOK at them: no clipped or overlapping text, numbers equal to insights.json, estimates labelled, dollars called API-equivalent value.
-6. Rebuild the page with the same story, so its player shows the video's scenes: ${BUILD_PAGE} --story ${STORY}.
+6. Rebuild the page, so its player shows the video's scenes: ${BUILD_PAGE}.
 Return the structured result.`, { label: 'video:story', phase: 'Video', schema: VIDEO_SCHEMA, ...MB })
 const hasVideo = !!(video && video.made)
 if (!hasVideo) log(`No video: ${video && video.warnings ? video.warnings.join('; ') : 'the video stage returned nothing'}`)
@@ -359,7 +360,7 @@ const QA_SCHEMA = {
   },
   required: ['issues', 'summary'],
 }
-const [numbers, visual, film] = await parallel([
+const [numbers, visual, videoQa] = await parallel([
   () => agent(`${BASE}
 TASK: Adversarial number audit of ${HTML} (built from ${DATA}/insights.json and ${DIR}/page.js). Assume numbers are wrong until traced. Read "Synthesis and copy" in ${PIT}.
 - Extract every number, date and claim shown (hero, ledes, chart labels, tooltip data, awards, record day, appendix). Trace each to insights.json AND back to the source dataset in ${DATA}/ (respect each dataset's "verification" object). Recompute at least 15 key figures yourself with a script in ${DIR}/verify/.
@@ -382,7 +383,7 @@ TASK: Audit the story video ${VIDEO} (made from ${DATA}/insights.json with ${STO
 - Judge taste: does the first scene make you want to watch, is the timeline scene the centrepiece, is the pace even, would this person want to keep it.
 Do not edit files. Return issues with exact fixes (a story.json change, an insights.json copy change, or a scene to skip).`, { label: 'qa:video', phase: 'QA', schema: QA_SCHEMA, ...MB }) : Promise.resolve(null),
 ])
-const issues = [...(numbers ? numbers.issues : []), ...(visual ? visual.issues : []), ...(film ? film.issues : [])]
+const issues = [...(numbers ? numbers.issues : []), ...(visual ? visual.issues : []), ...(videoQa ? videoQa.issues : [])]
 log(`QA found ${issues.length} issues (${issues.filter(i => i.severity === 'blocker').length} blockers)`)
 
 // ---------------------------------------------------------------- Fix
@@ -391,7 +392,7 @@ const fixed = issues.length === 0 ? 'no issues' : await agent(`${BASE}
 TASK: Apply these QA findings to ${DIR}/page.js, to ${STORY} (the story options of the video and the player) and, for wrong numbers, to ${DATA}/insights.json (through ${DIR}/scripts/synthesize.py, not by hand). Re-check the source dataset before you change a number; if the QA claim is itself wrong, keep the value and say why. Do not edit the kit.
 Findings:
 ${issues.map((i, n) => `${n + 1}. [${i.severity}] ${i.where}: ${i.problem} -> ${i.fix}`).join('\n')}
-Then rebuild: ${BUILD_PAGE}${hasVideo ? ` --story ${STORY}` : ''} and python3 ${REPO}/kit/chat.py ${DATA}/insights.json -o ${CHAT}. Re-open ${HTML} in a real browser (own tab, close after) at 728 and 390 px, dark and light; screenshots to ${DIR}/shots/final-*.png; zero console errors; check that each fix is visible.
+Then rebuild: ${BUILD_PAGE} and python3 ${REPO}/kit/chat.py ${DATA}/insights.json -o ${CHAT}. Re-open ${HTML} in a real browser (own tab, close after) at 728 and 390 px, dark and light; screenshots to ${DIR}/shots/final-*.png; zero console errors; check that each fix is visible.
 ${hasVideo ? `If ${STORY} or ${DATA}/insights.json changed, render the video again (one render at a time): ${RENDER}. Extract 10 frames into ${DIR}/shots/final-video-*.png and look at them.` : 'There is no video in this run; skip findings about it.'}
 Return: findings fixed, findings rejected with reason, final file sizes.`, { label: 'fix:page', phase: 'Fix', ...MB })
 
@@ -418,6 +419,6 @@ return {
   synth,
   build,
   videoStage: video,
-  qa: { numbers: numbers && numbers.summary, visual: visual && visual.summary, video: film && film.summary, issueCount: issues.length, blockers: issues.filter(i => i.severity === 'blocker').length },
+  qa: { numbers: numbers && numbers.summary, visual: visual && visual.summary, video: videoQa && videoQa.summary, issueCount: issues.length, blockers: issues.filter(i => i.severity === 'blocker').length },
   fixed,
 }
