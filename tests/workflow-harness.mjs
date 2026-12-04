@@ -173,10 +173,10 @@ await test('The video and the page share one story file, and Fix renders the vid
   const s = await simulate(discovery({ agentTools: [tool('codex', true)] }), {}, { qaIssues: true })
   const dir = '/r/agent-wrapped/runs/2026-06-01'
   const v = s.calls.find(c => c.label === 'video:story').prompt, f = s.calls.find(c => c.label === 'fix:page').prompt
-  assert.ok(v.includes(`kit/video.mjs ${dir}/data/insights.json -o ${dir}/wrapped.mp4 --poster ${dir}/wrapped-poster.png --story ${dir}/story.json`), 'video stage must render with the story file')
-  assert.ok(v.includes(`-o ${dir}/wrapped.html --story ${dir}/story.json`), 'video stage must rebuild the page with the same story file')
-  assert.ok(v.includes('nice -n 15'), 'renders run under nice')
   const build = `-o ${dir}/wrapped.html --story ${dir}/story.json`, render = `kit/video.mjs ${dir}/data/insights.json -o ${dir}/wrapped.mp4 --poster ${dir}/wrapped-poster.png --story ${dir}/story.json`
+  assert.ok(v.includes(render), 'video stage must render with the story file')
+  assert.ok(v.includes(build), 'video stage must rebuild the page with the same story file')
+  assert.ok(v.includes('nice -n 15'), 'renders run under nice')
   assert.ok(s.calls.find(c => c.label === 'build:page').prompt.includes(build), 'build stage must name the story file that the Video stage writes')
   assert.ok(f.includes(build), 'fix stage must rebuild the page with the story file')
   assert.ok(f.includes(render), 'fix stage must render the video with the story file')
