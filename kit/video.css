@@ -1,0 +1,102 @@
+/* agent-wrapped story kit: the scenes of the video and of the in-page story player.
+   One fixed stage (1080 x 1920, or 1920 x 1080 with .ls). Every size is in em of the scene font size,
+   so the landscape stage only changes that one number. No animation runs in CSS: kit/video.js sets
+   every moving property from the clock, so any frame can be drawn at any time. */
+.awv{position:relative;overflow:hidden;width:1080px;height:1920px;background:#101013;
+  font-family:var(--font-sans,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif);-webkit-font-smoothing:antialiased;
+  --s1:#4a8ff0;--s2:#e2702f;--s3:#1fa98f;--s4:#c99300;--s5:#dc6699;--s6:#3f9a32;--s7:#9a83ef;--s8:#e65a5a;--s0:#8b8a85}
+.awv.ls{width:1920px;height:1080px}
+.awv *{box-sizing:border-box}
+.awv .sc{position:absolute;inset:0;background:var(--bg);color:var(--fg);font-size:44px;line-height:1.2;overflow:hidden}
+.awv.ls .sc{font-size:38px}
+/* scene themes: own values. Tool colours appear only on the two neutral themes (ink, paper). */
+.awv .th-ink{--bg:#101013;--fg:#f4f1ea;--mu:#a9a69e;--ac:#f0b323;--soft:rgba(244,241,234,.14)}
+.awv .th-paper{--bg:#f3efe6;--fg:#131316;--mu:#5f5c55;--ac:#2f6fd0;--soft:rgba(19,19,22,.12)}
+.awv .th-blue{--bg:#2a63c4;--fg:#ffffff;--mu:#d5e2f8;--ac:#ffffff;--soft:rgba(255,255,255,.2)}
+.awv .th-orange{--bg:#ec7434;--fg:#131316;--mu:#3d2212;--ac:#131316;--soft:rgba(19,19,22,.16)}
+.awv .th-violet{--bg:#6548d2;--fg:#ffffff;--mu:#ddd6fa;--ac:#ffffff;--soft:rgba(255,255,255,.18)}
+.awv .th-teal{--bg:#1eb096;--fg:#131316;--mu:#0c3a31;--ac:#131316;--soft:rgba(19,19,22,.16)}
+.awv .th-amber{--bg:#f0b323;--fg:#131316;--mu:#46340a;--ac:#131316;--soft:rgba(19,19,22,.16)}
+.awv .th-pink{--bg:#e8739f;--fg:#131316;--mu:#4a1d30;--ac:#131316;--soft:rgba(19,19,22,.16)}
+.awv .in{position:absolute;inset:0;padding:4.7em 1.9em 3.6em;display:flex;flex-direction:column}
+.awv.ls .in{padding:3.2em 2.6em 2em;flex-direction:row;align-items:center;gap:3em}
+.awv .tx{min-width:0}
+.awv .vz{min-width:0;margin-top:auto}
+.awv.ls .tx,.awv.ls .vz{flex:1 1 0;margin-top:0}
+.awv.ls .solo .tx{flex:1 1 100%}
+.awv .in.mid{justify-content:center}
+.awv.ls .in.mid{justify-content:flex-start}
+.awv .orb{position:absolute;width:22em;height:22em;right:-9em;bottom:-10em;border-radius:50%;background:var(--soft);transform-origin:50% 50%}
+/* progress segments, one per scene (drawn inside every scene so the wipe cuts through them) */
+.awv .seg{position:absolute;left:1.9em;right:1.9em;top:1.7em;display:flex;gap:.2em;height:.16em}
+.awv.ls .seg{left:2.6em;right:2.6em;top:1.3em}
+.awv .seg i{flex:1 1 0;background:var(--soft);border-radius:.1em;overflow:hidden;display:block}
+.awv .seg i b{display:block;height:100%;width:0;background:var(--fg)}
+/* type */
+.awv .ey{font-size:.82em;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--mu)}
+.awv .big{font-weight:800;letter-spacing:-.045em;line-height:.95;white-space:nowrap;font-variant-numeric:tabular-nums;margin:.14em 0 .08em;transform-origin:0 60%}
+.awv .hd{font-size:2.15em;font-weight:780;letter-spacing:-.025em;line-height:1.06;margin-top:.25em;text-wrap:balance}
+.awv .ln{font-size:1.14em;line-height:1.32;color:var(--mu);margin-top:.7em;max-width:21em;text-wrap:pretty}
+.awv .ln b{color:var(--fg);font-weight:700}
+.awv .cap{font-size:.74em;font-weight:600;color:var(--mu);letter-spacing:.01em}
+.awv .fine{font-size:.74em;line-height:1.35;color:var(--mu);margin-top:1.1em;max-width:28em}
+.awv svg{display:block;overflow:visible}
+.awv svg text{font-family:inherit;fill:var(--mu);font-weight:600}
+/* tiles scene */
+.awv .rw{padding:1.25em 0 1.4em;border-top:.05em solid var(--soft)}
+.awv .rw .l{font-size:1.1em;font-weight:720}
+.awv .rw .v{font-size:4.5em;font-weight:800;letter-spacing:-.045em;line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums;margin:.08em 0 .1em}
+.awv.ls .rw{padding:.55em 0 .6em}
+.awv.ls .rw .v{font-size:2.9em}
+.awv .rw .s{font-size:.9em;line-height:1.3;color:var(--mu);max-width:26em}
+.awv .rw .k{font-size:.62em;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);margin-left:.8em;white-space:nowrap}
+/* timeline scene */
+.awv .eras{position:relative;height:8.5em;margin-top:.6em}
+.awv.ls .eras{height:12em}
+.awv .eras > div{position:absolute;left:0;right:0;top:0}
+.awv .eras .hd{margin-top:.2em;white-space:nowrap}
+.awv .eras .ln{margin-top:.5em}
+.awv .rt{display:flex;justify-content:space-between;align-items:baseline;gap:1em;margin:.55em 0 .2em}
+.awv .rt b{font-size:1.12em;font-weight:780;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--fg);white-space:nowrap}
+.awv .lg{display:flex;flex-wrap:wrap;gap:.2em 1em;margin-top:.55em}
+.awv .lg span{display:inline-flex;align-items:center;gap:.4em;font-size:.72em;font-weight:600;color:var(--mu);white-space:nowrap}
+.awv .lg i{width:.8em;height:.8em;border-radius:.16em;display:inline-block}
+.awv .tick{position:relative;height:1.4em;margin-top:.6em}
+.awv .tick > div{position:absolute;left:0;right:0;top:0;font-size:.95em;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.awv .tick > div span{color:var(--ac);margin-right:.5em}
+/* value scene */
+.awv .tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.25em 1em;margin-top:.9em}
+.awv .tr .n{font-size:1em;font-weight:700}
+.awv .tr .a{font-size:1em;font-weight:780;font-variant-numeric:tabular-nums}
+.awv .tr .b{grid-column:1 / -1;height:.9em;display:flex;gap:.1em}
+.awv .tr .b i{display:block;height:100%;border-radius:.14em;flex:none}
+/* first vs last scene */
+.awv .cm{padding:1em 0 1.05em;border-top:.05em solid var(--soft);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 1em;align-items:center}
+.awv .cm .m{font-size:1.1em;font-weight:720}
+.awv .cm .ab{font-size:.8em;font-weight:600;color:var(--mu);margin-top:.2em;font-variant-numeric:tabular-nums}
+.awv .cm .x{font-size:3.1em;font-weight:800;letter-spacing:-.04em;grid-row:1 / span 3;grid-column:2;white-space:nowrap;font-variant-numeric:tabular-nums;transform-origin:100% 50%}
+.awv .cm .bars{margin-top:.55em;display:grid;gap:.18em}
+.awv .cm .bars i{display:block;height:.4em;border-radius:.1em;background:var(--fg);opacity:.3;width:0}
+.awv .cm .bars i + i{height:.8em;opacity:1}
+/* record day */
+.awv .st{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.5em 1.2em;margin-top:1.3em;padding-top:1.5em;border-top:.05em solid var(--soft)}
+.awv.ls .st{grid-template-columns:repeat(3,minmax(0,1fr))}
+.awv.ls .cm{padding:.6em 0 .65em}.awv.ls .cm .x{font-size:2.5em}
+.awv .st b{display:block;font-size:2.7em;font-weight:800;letter-spacing:-.03em;line-height:1.05;color:var(--ac);white-space:nowrap}
+.awv .st span{display:block;font-size:.86em;font-weight:600;color:var(--mu);margin-top:.15em}
+
+/* ---- player: the same stage, scaled into a box, with story controls. Used by the page and by the preview file. */
+.awp{position:relative;overflow:hidden;background:#101013;border-radius:var(--radius,10px);user-select:none;-webkit-user-select:none;touch-action:manipulation;outline:none}
+.awp:focus-visible{outline:2px solid #4a8ff0;outline-offset:2px}
+.awp .awv{position:absolute;left:50%;top:50%}
+.awp .zn{position:absolute;top:0;bottom:0;border:0;padding:0;margin:0;background:transparent;cursor:pointer}
+.awp .zn.p{left:0;width:32%}
+.awp .zn.n{right:0;width:68%}
+.awp .ct{position:absolute;right:10px;bottom:10px;display:flex;gap:6px}
+.awp .ct button{font:600 12px/1 var(--font-sans,system-ui,sans-serif);color:#fff;background:rgba(16,16,19,.62);border:1px solid rgba(255,255,255,.28);border-radius:999px;padding:7px 12px;cursor:pointer}
+.awp .ct button:hover{background:rgba(16,16,19,.86)}
+.awp .ct button:focus-visible,.awp .zn:focus-visible{outline:2px solid #fff;outline-offset:-3px}
+.awp .pl{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:68px;height:68px;border-radius:50%;border:0;padding:0;background:rgba(255,255,255,.95);cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+.awp .pl::before{content:"";border-style:solid;border-width:12px 0 12px 20px;border-color:transparent transparent transparent #101013;margin-left:5px}
+.awp.on .pl{display:none}
+.awp:fullscreen{border-radius:0;width:100%;height:100%}
