@@ -1,14 +1,12 @@
 /* agent-wrapped story kit: the scenes of the video and of the in-page story player.
-   One fixed stage (1080 x 1920, or 1920 x 1080 with .ls). Every size is in em of the scene font size,
-   so the landscape stage only changes that one number. No animation runs in CSS: kit/video.js sets
-   every moving property from the clock, so any frame can be drawn at any time. */
-.awv{position:relative;overflow:hidden;width:1080px;height:1920px;background:#101013;
-  font-family:var(--font-sans,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif);-webkit-font-smoothing:antialiased;
-  --s1:#4a8ff0;--s2:#e2702f;--s3:#1fa98f;--s4:#c99300;--s5:#dc6699;--s6:#3f9a32;--s7:#9a83ef;--s8:#e65a5a;--s0:#8b8a85}
-.awv.ls{width:1920px;height:1080px}
+   One fixed stage. kit/video.js sets its width, height and font size (portrait, or landscape with .ls);
+   every size here is in em of that font size. The tool colours --s1..--s8 come from kit/palette.css.
+   No animation runs in CSS: kit/video.js sets every moving property from the clock, so any frame can
+   be drawn at any time. */
+.awv{position:relative;overflow:hidden;background:#101013;--s0:#8b8a85;
+  font-family:var(--font-sans,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif);-webkit-font-smoothing:antialiased}
 .awv *{box-sizing:border-box}
-.awv .sc{position:absolute;inset:0;background:var(--bg);color:var(--fg);font-size:44px;line-height:1.2;overflow:hidden}
-.awv.ls .sc{font-size:38px}
+.awv .sc{position:absolute;inset:0;background:var(--bg);color:var(--fg);line-height:1.2;overflow:hidden}
 /* scene themes: own values. Tool colours appear only on the two neutral themes (ink, paper). */
 .awv .th-ink{--bg:#101013;--fg:#f4f1ea;--mu:#a9a69e;--ac:#f0b323;--soft:rgba(244,241,234,.14)}
 .awv .th-paper{--bg:#f3efe6;--fg:#131316;--mu:#5f5c55;--ac:#2f6fd0;--soft:rgba(19,19,22,.12)}

@@ -6,16 +6,14 @@
 (function () {
 'use strict';
 var F = AW.F, H = AW.H, sum = AW.sum, has = AW.has;
-var M = DATA.meta, D = DATA.daily, WK = DATA.weekly || [], K = DATA.keys || {}, DER = DATA.derived || {}, LB = DATA.leaderboards || {};
+var M = DATA.meta, WK = DATA.weekly || [], K = DATA.keys || {}, DER = DATA.derived || {}, LB = DATA.leaderboards || {};
 var T = DER.totals || {}, BASE = DER.baseline;
-var N = D.length, DATES = D.map(function (r) { return r.date; });
-var IDX = {}; DATES.forEach(function (d, i) { IDX[d] = i; });
+// The day model that the story kit also uses: days, tools, and value per day per tool (measured vM, estimated vE).
+var MODEL = AW.model(DATA), D = MODEL.D, N = MODEL.N, DATES = MODEL.dates, IDX = MODEL.IDX, TOOLS = MODEL.TOOLS, TOK = MODEL.TOK;
+var col = MODEL.col, known = MODEL.known, vM = MODEL.vM, vE = MODEL.vE, vDay = MODEL.vDay, LABEL = MODEL.LABEL;
 var WIN = M.window, PARTIAL = WIN.lastDayFraction < 1;
-var TOOLS = M.tools, TOK = TOOLS.filter(function (t) { return t.hasTokens; });
 TOOLS.forEach(function (t) { AW.slot(t.key, t.slot); });
 function slotC(n) { return n ? 'var(--s' + n + ')' : 'var(--gm)'; }
-function col(field) { return D.map(function (r) { return r[field]; }); }
-function known(field) { return D.some(function (r) { return r[field] != null; }); }
 function toolLabel(k) { var t = TOOLS.filter(function (x) { return x.key === k; })[0]; return t ? t.label : k; }
 var ESTS = M.estimates || [];
 var EST_V = sum(D.map(function (r) { return sum(Object.values(r.valueEst || {})); }));
@@ -23,7 +21,7 @@ var nums = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10'], sec = 0
 function next() { return nums[sec++]; }
 function lastDayNote() { return PARTIAL ? ' (partial day, to about ' + hhmm(WIN.lastDayFraction) + ')' : ''; }
 function hhmm(f) { var m = Math.round(f * 24 * 60); return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
-var MONTH_TICKS = DATES.filter(function (d, i) { return i > 3 && i < N - 4 && d.slice(8) === '01'; });
+var MONTH_TICKS = DATES.filter(function (d) { return d.slice(8) === '01'; });
 
 AW.start('aw');
 
@@ -38,21 +36,21 @@ AW.header({
   title: M.title,
   lede: lede.join(' '),
   meta: 'Window ' + F.d(WIN.start) + ' – ' + F.dy(WIN.end) + ', ' + M.tz + ' time.' + (PARTIAL ? ' ' + F.d(WIN.end) + ' stops at about ' + hhmm(WIN.lastDayFraction) + '.' : '') +
-    (M.baseline ? ' Baseline: the ' + M.baseline.days + ' days before (' + F.d(M.baseline.start) + ' – ' + F.d(M.baseline.end) + ').' : '') + ' ' + M.valueLabel,
-  story: { data: DATA, options: typeof STORY === 'undefined' ? {} : STORY }
+    (M.baseline ? ' Baseline: the ' + M.baseline.days + ' days before (' + F.d(M.baseline.start) + ' – ' + F.d(M.baseline.end) + ').' : '') + ' ' + M.valueLabel
 });
+AW.story(DATA, typeof STORY === 'undefined' ? {} : STORY);
 
 /* ---------------- hero: one lead number and three tiles */
 (function () {
   var s = H('section', { class: 'first' });
   AW.main().appendChild(s);
-  var hero = DATA.hero, kindLab = { estimated: 'Estimated', mixed: 'Measured + estimated' };
-  AW.hero(s, [hero.lead].concat(hero.tiles).map(function (t, i) { return { lab: t.label, val: t.value, sub: t.sub, spark: t.spark, kind: kindLab[t.kind] || null, lead: i === 0 }; }));
+  var hero = DATA.hero;
+  AW.hero(s, [hero.lead].concat(hero.tiles).map(function (t, i) { return { lab: t.label, val: t.value, sub: t.sub, spark: t.spark, kind: MODEL.KIND[t.kind] || null, lead: i === 0 }; }));
   if (WK.length) s.appendChild(H('div', { class: 'fig-n', text: 'Sparklines: per-day average for each week. The dot is the last week' + (PARTIAL ? ', averaged over its elapsed days.' : '.') }));
 })();
 
 /* ---------------- 01 timeline: one shared day axis */
-var ERAS = ((DATA.timeline || {}).eras || []).map(function (e, k) { return { i0: IDX[e.start], i1: IDX[e.end], n: k + 1, name: e.name, short: e.short, start: e.start, end: e.end, e: e }; }).filter(function (e) { return e.i0 != null && e.i1 != null; });
+var ERAS = ((DATA.timeline || {}).eras || []).map(function (e, k) { return { i0: IDX[e.start], i1: IDX[e.end], n: k + 1, name: e.name, short: e.short, start: e.start, end: e.end, oneLine: e.oneLine, e: e }; }).filter(function (e) { return e.i0 != null && e.i1 != null; });
 function eraOf(i) { for (var k = 0; k < ERAS.length; k++) if (i >= ERAS[k].i0 && i <= ERAS[k].i1) return ERAS[k]; return null; }
 var LANES = ((DATA.timeline || {}).lanes || []);
 var EVBYDAY = {};
@@ -72,48 +70,33 @@ function eventCards(i) {
 }
 function dayHead(i) { var era = eraOf(i); return { t1: F.dw(DATES[i]) + (i === N - 1 ? lastDayNote() : ''), t2: era ? 'Era ' + era.n + ': ' + era.name : '' }; }
 function eraTip(i) { var era = eraOf(i); return era ? { t1: 'Era ' + era.n + ': ' + era.name, t2: F.d(era.start) + ' – ' + F.d(era.end), evs: [{ d: era.e.oneLine }] } : dayHead(i); }
-// value per day per tool, measured and estimated
-function vM(t, i) { return (D[i].value || {})[t] || 0; }
-function vE(t, i) { return (D[i].valueEst || {})[t] || 0; }
-function vDay(i) { return sum(TOK.map(function (t) { return vM(t.key, i) + vE(t.key, i); })); }
 (function () {
   var rowsNamed = [known('prsMerged') && 'merged PRs', TOK.length && 'API-equivalent value', known('typedMsgs') && 'the messages you typed', known('agentRuns') && 'the agent runs'].filter(Boolean);
   var listed = rowsNamed.length > 1 ? rowsNamed.slice(0, -1).join(', ') + ' and ' + rowsNamed[rowsNamed.length - 1] : rowsNamed.join('');
   var s = AW.section(next(), 'The timeline', 'One shared day axis. Eras run across the top and events sit in lanes. Below them: ' + listed + ', per day. Move along the chart to compare one day in every row.', null, 'Timeline');
-  // The chart shows the whole window, or one era when the reader picks it. range = [first day index, last day index].
-  var range = [0, N - 1];
-  function panelsFor(a, b) {
-    var cut = function (arr) { return arr.slice(a, b + 1); };
-    var eras = ERAS.filter(function (e) { return e.i1 >= a && e.i0 <= b; }).map(function (e) { return { i0: Math.max(e.i0, a) - a, i1: Math.min(e.i1, b) - a, n: e.n, short: e.short }; });
-    var groups = GROUPS.filter(function (g) { return g.i >= a && g.i <= b; }).map(function (g) { return { i: g.i - a, lane: g.lane, items: g.items, w: g.w }; });
-    var panels = [];
-    if (eras.length) panels.push({ type: 'eras', h: 22, eras: eras, gap: 12 });
-    if (LANES.length && GROUPS.length) panels.push({ type: 'lanes', title: 'Events', lanes: LANES.map(function (l) { return { k: l.key, label: l.label }; }), groups: groups, laneH: 15, h: LANES.length * 15 });
-    if (known('prsMerged')) panels.push({ type: 'bars', title: 'PRs merged per day', v: cut(col('prsMerged')), c: 'var(--s1)', h: 78, peak: true, fmt: F.int });
-    if (TOK.length) {
-      var layers = [], leg = [];
-      TOK.forEach(function (t) {
-        var c = AW.c(t.key);
-        layers.push({ v: cut(DATES.map(function (_, i) { return vM(t.key, i); })), fill: c, op: .3, c: c });
-        leg.push({ n: t.label, c: c });
-        if (ESTS.some(function (e) { return e.tool === t.key; })) { layers.push({ v: cut(DATES.map(function (_, i) { return vE(t.key, i); })), fill: AW.hatch(c), c: c }); leg.push({ n: t.label + ', estimated', c: AW.hatch(c) }); }
-      });
-      var est0 = ESTS[0], e0 = est0 && IDX[est0.start] != null ? IDX[est0.start] : null, e1 = est0 ? (IDX[est0.end] == null ? N - 1 : IDX[est0.end]) : null;
-      var annot = e0 != null && e1 >= a && e0 <= b ? { i0: Math.max(e0, a) - a, i1: Math.min(e1, b) - a, t: toolLabel(est0.tool) + ' estimated: ' + F.usd(EST_V), ts: 'Estimated' } : null;
-      panels.push({ type: 'stack', title: 'API-equivalent value per day', h: 140, peak: true, fmt: F.usd, fmtT: F.usds, legend: leg, layers: layers, annot: annot });
-    }
-    if (known('typedMsgs')) panels.push({ type: 'line', title: 'Messages you typed per day', v: cut(col('typedMsgs')), c: 'var(--ink)', h: 56, peak: true, fmt: F.int });
-    if (known('agentRuns')) panels.push({ type: 'line', title: 'Agent runs per day', v: cut(col('agentRuns')), c: 'var(--s1)', h: 56, peak: true, fmt: F.int });
-    return { panels: panels, eras: eras, snap: groups.map(function (g) { return g.i; }) };
+  // Every row for the whole window. The chart shows all of it, or the one era that the reader picks (range).
+  var panels = [], range = null;
+  if (ERAS.length) panels.push({ type: 'eras', h: 22, eras: ERAS, gap: 12 });
+  if (LANES.length && GROUPS.length) panels.push({ type: 'lanes', title: 'Events', lanes: LANES.map(function (l) { return { k: l.key, label: l.label }; }), groups: GROUPS, laneH: 15, h: LANES.length * 15 });
+  if (known('prsMerged')) panels.push({ type: 'bars', title: LABEL.prsMerged + ' per day', v: col('prsMerged'), c: 'var(--s1)', h: 78, peak: true, fmt: F.int });
+  if (TOK.length) {
+    var layers = [], leg = [];
+    TOK.forEach(function (t) {
+      var c = AW.c(t.key);
+      layers.push({ v: DATES.map(function (_, i) { return vM(t.key, i); }), fill: c, op: .3, c: c });
+      leg.push({ n: t.label, c: c });
+      if (ESTS.some(function (e) { return e.tool === t.key; })) { layers.push({ v: DATES.map(function (_, i) { return vE(t.key, i); }), fill: AW.hatch(c), c: c }); leg.push({ n: t.label + ', estimated', c: AW.hatch(c) }); }
+    });
+    // the bracket over the first estimate; its amount is the estimate of that tool on the days shown
+    var est0 = ESTS[0], e0 = est0 && IDX[est0.start] != null ? IDX[est0.start] : null, e1 = est0 ? (IDX[est0.end] == null ? N - 1 : IDX[est0.end]) : null;
+    var annot = e0 != null ? { i0: e0, i1: e1, ts: 'Estimated', t: function (i0, i1) { return toolLabel(est0.tool) + ' estimated: ' + F.usd(sum(DATES.slice(i0, i1 + 1).map(function (_, k) { return vE(est0.tool, i0 + k); }))); } } : null;
+    panels.push({ type: 'stack', title: 'API-equivalent value per day', h: 140, peak: true, fmt: F.usd, fmtT: F.usds, legend: leg, layers: layers, annot: annot });
   }
-  // month starts for the whole window; Mondays when one era is shown
-  function ticksFor(a, b) {
-    if (b - a > 45) return MONTH_TICKS.filter(function (d) { return IDX[d] > a + 3 && IDX[d] < b - 3; });
-    return DATES.slice(a, b + 1).filter(function (d, i) { return i > 1 && i < b - a - 1 && F.dp(d).getUTCDay() === 1; });
-  }
+  if (known('typedMsgs')) panels.push({ type: 'line', title: LABEL.typedMsgs + ' per day', v: col('typedMsgs'), c: 'var(--ink)', h: 56, peak: true, fmt: F.int });
+  if (known('agentRuns')) panels.push({ type: 'line', title: LABEL.agentRuns + ' per day', v: col('agentRuns'), c: 'var(--s1)', h: 56, peak: true, fmt: F.int });
   var estNote = ESTS.map(function (e) { return toolLabel(e.tool) + ' value from ' + F.d(e.start) + ' to ' + F.d(e.end) + ' is an estimate (hatched): ' + e.method; }).join(' ');
   var zoom = ERAS.length > 1 ? AW.segmented('Days shown', [{ label: 'All ' + N + ' days' }].concat(ERAS.map(function (e) { return { label: e.n + ' ' + e.name, title: F.d(e.start) + ' – ' + F.d(e.end) }; })), function (k) {
-    range = k ? [ERAS[k - 1].i0, ERAS[k - 1].i1] : [0, N - 1];
+    range = k ? [ERAS[k - 1].i0, ERAS[k - 1].i1] : null;
     f.redraw();
   }) : null;
   var f = AW.figure(s, {
@@ -126,13 +109,12 @@ function vDay(i) { return sum(TOK.map(function (t) { return vM(t.key, i) + vE(t.
         rows: D.map(function (r, i) { return [r.date, r.prsMerged, F.usd(vDay(i))].concat(TOK.map(function (t) { return r.value[t.key] == null ? '–' : F.usd(r.value[t.key]); })).concat([EST_V ? F.usd(sum(Object.values(r.valueEst || {}))) : '–', r.typedMsgs, r.agentRuns, dayEvents(i).map(function (e) { return e.title; }).join(' | ')]); }) };
     },
     render: function (host, W) {
-      var a = range[0], b = range[1], P = panelsFor(a, b);
       AW.dailyPanels(host, W, {
-        dates: DATES.slice(a, b + 1), aria: 'Timeline of ' + (b - a + 1) + ' days: eras, events, PRs merged, API-equivalent value, typed messages and agent runs per day',
-        eras: P.eras, ticks: ticksFor(a, b), snap: P.snap, panels: P.panels,
-        say: function (j) { var i = j + a, ev = dayEvents(i); return F.dw(DATES[i]) + ': ' + (D[i].prsMerged != null ? F.int(D[i].prsMerged) + ' PRs merged, ' : '') + F.usd(vDay(i)) + ' value, ' + F.int(D[i].typedMsgs) + ' messages' + (ev.length ? '. Events: ' + ev.map(function (e) { return e.title; }).join('; ') : '') + '.'; },
-        tip: function (j, zone) {
-          var i = j + a, hd = dayHead(i);
+        dates: DATES, aria: 'Timeline of ' + (range ? range[1] - range[0] + 1 : N) + ' days: eras, events, PRs merged, API-equivalent value, typed messages and agent runs per day',
+        eras: ERAS, ticks: MONTH_TICKS, snap: GROUPS.map(function (g) { return g.i; }), panels: panels, range: range,
+        say: function (i) { var ev = dayEvents(i); return F.dw(DATES[i]) + ': ' + (D[i].prsMerged != null ? F.int(D[i].prsMerged) + ' PRs merged, ' : '') + F.usd(vDay(i)) + ' value, ' + F.int(D[i].typedMsgs) + ' messages' + (ev.length ? '. Events: ' + ev.map(function (e) { return e.title; }).join('; ') : '') + '.'; },
+        tip: function (i, zone) {
+          var hd = dayHead(i);
           if (zone === 'eras') return eraTip(i);
           if (zone === 'lanes') return { t1: hd.t1, t2: hd.t2, evs: eventCards(i) };
           var r = D[i], rows = [];
@@ -152,7 +134,7 @@ function vDay(i) { return sum(TOK.map(function (t) { return vM(t.key, i) + vE(t.
       });
     }
   });
-  if (ERAS.length === 1) f.fig.insertBefore(AW.eraList(ERAS), f.note || null);
+  if (ERAS.length) f.fig.insertBefore(AW.eraList(ERAS), f.note || null);
 })();
 
 /* weekly helpers */

@@ -1,0 +1,8 @@
+/* agent-wrapped palette: the one list of categorical slots, for the page (.aw) and for the story scenes (.awv).
+   Own values, checked with kit/check_palette.mjs. Slot order is part of the colour-vision safety:
+   neighbours in a stack stay apart. Do not reorder without re-running the check.
+   The story scenes have their own dark and paper backgrounds, so they always use the dark steps. */
+html.lt .aw{--s1:#2f6fd0;--s2:#e0662a;--s3:#13a08a;--s4:#d49a00;--s5:#d6578f;--s6:#3d8f2f;--s7:#7457d6;--s8:#d64545;
+  --q1:#d6e6fb;--q2:#a9cbf5;--q3:#79acec;--q4:#4a8ce0;--q5:#2f6fd0;--q6:#1f529e;--trk:#d6e6fb}
+.awv,html.dk .aw{--s1:#4a8ff0;--s2:#e2702f;--s3:#1fa98f;--s4:#c99300;--s5:#dc6699;--s6:#3f9a32;--s7:#9a83ef;--s8:#e65a5a;
+  --q1:#173a6b;--q2:#1f5299;--q3:#2f6fd0;--q4:#4f8fe8;--q5:#82b2f2;--q6:#b5d2f8;--trk:#1f5299}

@@ -1,10 +1,10 @@
 /* agent-wrapped kit: generic helpers for a Wrapped page. No data, no names, no network.
    Exposes window.AW. A page script calls AW.start('aw') first and AW.renderAll() last.
+   Formats, the data model and paint helpers come from kit/core.js (window.AWC), which the story kit shares.
    Plain ES5-style JavaScript so it runs in any browser and any chat frame. */
 (function (global) {
 'use strict';
-var AW = {};
-var NS = 'http://www.w3.org/2000/svg';
+var AW = {}, C = global.AWC, S = C.S, F = C.F, PA = C.paint;
 var root = document.documentElement;
 var RT = null, TT = null, DEFS = null;
 
@@ -54,49 +54,10 @@ function H(tag, attrs, kids) {
   if (kids) kids.forEach(function (c) { if (c == null) return; e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
   return e;
 }
-function S(tag, attrs, parent) {
-  var e = document.createElementNS(NS, tag);
-  if (attrs) for (var k in attrs) { var v = attrs[k]; if (v == null) continue; if (k === 'text') e.textContent = v; else e.setAttribute(k, v); }
-  if (parent) parent.appendChild(e);
-  return e;
-}
 AW.H = H; AW.S = S;
+// AW.F: number and date formats. AW.model(DATA): the day and week accessors of an insights.json.
+AW.F = F; AW.sum = C.sum; AW.model = C.model;
 
-/* ------------------------------------------------------------ format */
-var nf = new Intl.NumberFormat('en-US');
-var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-var WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-var F = {
-  int: function (v) { return v == null ? '–' : nf.format(Math.round(v)); },
-  dec: function (v, d) { return v == null ? '–' : Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }); },
-  short: function (v) {
-    if (v == null) return '–';
-    var a = Math.abs(v), s;
-    if (a >= 1e9) s = (v / 1e9).toFixed(1) + 'B';
-    else if (a >= 1e6) s = (v / 1e6).toFixed(a >= 1e7 ? 0 : 1) + 'M';
-    else if (a >= 1e3) s = (v / 1e3).toFixed(a >= 1e4 ? 0 : 1) + 'K';
-    else s = String(Math.round(v * 10) / 10);
-    return s.replace('.0', '');
-  },
-  usd: function (v) { return v == null ? '–' : '$' + nf.format(Math.round(v)); },
-  usds: function (v) { return v == null ? '–' : '$' + F.short(v); },
-  usd2: function (v) { return v == null ? '–' : '$' + F.dec(v, 2); },
-  pct: function (v, d) { return v == null ? '–' : (v * 100).toFixed(d == null ? 0 : d) + '%'; },
-  x: function (v) { return v == null ? '–' : F.dec(v, 1) + '×'; },
-  signed: function (v) { return v == null ? '–' : (v >= 0 ? '+' : '−') + nf.format(Math.abs(Math.round(v))); },
-  // dates are 'YYYY-MM-DD' strings in the person's time zone; handled as UTC so nothing shifts
-  dp: function (s) { var p = s.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); },
-  d: function (s) { var d = F.dp(s); return d.getUTCDate() + ' ' + MON[d.getUTCMonth()]; },
-  dy: function (s) { var d = F.dp(s); return d.getUTCDate() + ' ' + MON[d.getUTCMonth()] + ' ' + d.getUTCFullYear(); },
-  dw: function (s) { var d = F.dp(s); return WD[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + MON[d.getUTCMonth()]; },
-  wd: function (s) { return ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][F.dp(s).getUTCDay()]; },
-  range: function (a, b) { var x = F.dp(a), y = F.dp(b); return (x.getUTCMonth() === y.getUTCMonth() && x.getUTCFullYear() === y.getUTCFullYear() ? String(x.getUTCDate()) : F.d(a)) + ' – ' + F.d(b); },
-  addDays: function (s, n) { var d = F.dp(s); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); },
-  cap: function (s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; },
-  MON: MON
-};
-AW.F = F;
-AW.sum = function (a) { return a.reduce(function (s, v) { return s + (v || 0); }, 0); };
 AW.has = function (v) { return v != null && !(Array.isArray(v) && !v.length); };
 function argmax(a) { var b = 0; for (var i = 1; i < a.length; i++) if ((a[i] || 0) > (a[b] || 0)) b = i; return b; }
 function nice(v) {
@@ -114,8 +75,6 @@ function barPath(x, y, w, h, r) {
   r = Math.max(0, Math.min(r, w / 2, h));
   return 'M' + x + ',' + (y + h) + 'V' + (y + r) + 'Q' + x + ',' + y + ' ' + (x + r) + ',' + y + 'H' + (x + w - r) + 'Q' + (x + w) + ',' + y + ' ' + (x + w) + ',' + (y + r) + 'V' + (y + h) + 'Z';
 }
-function paint(c, extra) { var o = {}; if (/^url\(/.test(c)) { o.fill = c; if (extra) o.style = extra; } else o.style = 'fill:' + c + (extra ? ';' + extra : ''); return o; }
-function PA(base, c, extra) { var p = paint(c, extra); for (var k in p) base[k] = p[k]; return base; }
 
 /* ------------------------------------------------------------ colour
    Colour follows the entity: register each tool / model family once, use the same slot everywhere. */
@@ -125,12 +84,7 @@ AW.c = function (key) { var n = SLOTS[key]; return n ? 'var(--s' + n + ')' : 'va
 var HATCH = {};
 // Estimated values: a hatch in the entity's colour. Returns a paint for SVG fill.
 AW.hatch = function (color) {
-  if (HATCH[color]) return HATCH[color];
-  var id = 'aw-h' + Object.keys(HATCH).length;
-  var p = S('pattern', { id: id, patternUnits: 'userSpaceOnUse', width: 5, height: 5, patternTransform: 'rotate(45)' }, DEFS);
-  S('rect', { width: 5, height: 5, style: 'fill:' + color + ';opacity:.22' }, p);
-  S('line', { x1: 1, y1: 0, x2: 1, y2: 5, style: 'stroke:' + color + ';stroke-width:1.4;opacity:.9' }, p);
-  return (HATCH[color] = 'url(#' + id + ')');
+  return HATCH[color] || (HATCH[color] = C.hatch(DEFS, 'aw-h' + Object.keys(HATCH).length, color));
 };
 
 /* ------------------------------------------------------------ tooltip */
@@ -243,27 +197,25 @@ AW.renderAll = function () {
 };
 
 /* ------------------------------------------------------------ page scaffold */
-// The top of the page: title, lede and meta in the main column, and the story player beside it.
-// o.story: {data, options} plays the same scenes as the video (kit/video.js). Leave it out for no player.
-var MAIN = null;
+// The top of the page: title, lede and meta in the main column.
 AW.header = function (o) {
   var h = H('header', null, [H('div', { class: 'eyebrow', text: o.eyebrow }), H('h1', { text: o.title }), o.lede ? H('p', { class: 'lede', text: o.lede }) : null, o.meta ? H('p', { class: 'meta', text: o.meta }) : null]);
-  MAIN = H('div', { class: 'main' }, [h]);
-  var top = H('div', { class: 'top' }, [MAIN]);
-  RT.insertBefore(top, TT);
-  if (o.story && global.AWV) {
-    var host = H('div', { class: 'story' });
-    top.classList.add('has-story');
-    top.appendChild(host);
-    try {
-      var pl = global.AWV.player(host, o.story.data, { story: o.story.options || {} });
-      host.appendChild(H('div', { class: 'cap', text: 'Your story, ' + Math.round(pl.stage.duration) + ' seconds. Tap the right side for the next scene, the left side to go back.' }));
-    } catch (e) { top.classList.remove('has-story'); host.remove(); if (global.console) console.warn('story player left out: ' + e.message); }
-  }
+  RT.insertBefore(H('div', { class: 'top' }, [H('div', { class: 'main' }, [h])]), TT);
   return h;
 };
 // The main column of the top block: the hero goes here, next to the story player.
-AW.main = function () { return MAIN || RT; };
+AW.main = function () { return RT.querySelector('.top .main') || RT; };
+// The story player beside the main column: the scenes of the video (kit/video.js), played live.
+// Call it after AW.header. options: the story options (docs/FORMAT.md, section 6).
+AW.story = function (data, options) {
+  var top = RT.querySelector('.top'), host = H('div', { class: 'story' });
+  top.classList.add('has-story');
+  top.appendChild(host);
+  try {
+    var seconds = global.AWV.player(host, data, { story: options || {} });
+    host.appendChild(H('div', { class: 'cap', text: 'Your story, ' + Math.round(seconds) + ' seconds. Tap the right side for the next scene, the left side to go back.' }));
+  } catch (e) { top.classList.remove('has-story'); host.remove(); if (global.console) console.warn('story player left out: ' + e.message); }
+};
 // A numbered section. Returns the <section>. Pass num null for an unnumbered section.
 // nav: a short label for the section bar (default: the title).
 AW.section = function (num, title, lede, cls, nav) {
@@ -294,8 +246,10 @@ AW.nav = function () {
   var queued = false;
   function spy() {
     queued = false;
-    var k = -1, line = nav.getBoundingClientRect().bottom + 24;
+    var k = -1, line = nav.getBoundingClientRect().bottom + 24, doc = document.documentElement;
     secs.forEach(function (s, i) { if (s.getBoundingClientRect().top <= line) k = i; });
+    // at the end of the page a short last section never reaches the line: mark it there
+    if (window.scrollY > 0 && window.innerHeight + window.scrollY >= doc.scrollHeight - 2) k = secs.length - 1;
     if (k === cur) return;
     cur = k;
     links.forEach(function (a, i) { if (i === k) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
@@ -322,7 +276,7 @@ function legend(items) {
   var l = H('div', { class: 'legend' });
   items.forEach(function (it) {
     var sw = H('i', { class: 'sw' + (it.k === 'line' ? ' ln' : it.k === 'dot' ? ' dot' : '') });
-    if (it.k === 'hatch') sw.style.background = 'repeating-linear-gradient(45deg,' + it.c + ' 0 1.6px,transparent 1.6px 4px),color-mix(in oklab,' + it.c + ' 25%,transparent)';
+    if (it.k === 'hatch') sw.style.background = C.hatchCss(it.c, '1.6px', '4px');
     else if (it.k === 'ring') { sw.className = 'sw dot'; sw.style.border = '1.5px solid ' + it.c; }
     else sw.style.background = it.c;
     l.appendChild(H('span', null, [sw, it.n]));
@@ -521,21 +475,38 @@ AW.colChart = function (host, W, o) {
 
 /* ------------------------------------------------------------ the timeline: aligned small multiples on one day axis
    cfg: {dates:[...], aria, eras:[{i0,i1,n,short}], ticks:[dates], snap:[day indexes], say:(i)=>string, tip:(i, zone)=>spec,
+         range:[first day index, last day index] to show only those days (an era): give every input for the whole
+           window; the chart cuts and re-indexes them, ticks each Monday, and still calls say and tip with whole-window indexes,
          panels:[
            {type:'eras', h, eras}
            {type:'lanes', title, lanes:[{k,label}], groups:[{i, lane, w, items}], laneH, h}
            {type:'bars', title, v, c, h, peak, fmt, max}
-           {type:'stack', title, layers:[{v, fill, op, c}], legend, h, peak, fmt, fmtT, annot:{i0,i1,t,ts}}
+           {type:'stack', title, layers:[{v, fill, op, c}], legend, h, peak, fmt, fmtT, annot:{i0,i1,t | t:(i0,i1)=>string for the days shown,ts}}
            {type:'line'|'step', title, v, c, h, peak, fmt, max}
            {type:'marks', title, items:[{i, filled}], h}
          ]} */
 AW.dailyPanels = function (host, W, cfg) {
-  var DATES = cfg.dates, IDX = {}; DATES.forEach(function (d, i) { IDX[d] = i; });
+  var a = cfg.range ? cfg.range[0] : 0, b = cfg.range ? cfg.range[1] : cfg.dates.length - 1;
+  var cut = function (v) { return v.slice(a, b + 1); };
+  var spans = function (list) { return (list || []).filter(function (e) { return e.i1 >= a && e.i0 <= b; }).map(function (e) { return Object.assign({}, e, { i0: Math.max(e.i0, a) - a, i1: Math.min(e.i1, b) - a }); }); };
+  var points = function (list) { return list.filter(function (p) { return p.i >= a && p.i <= b; }).map(function (p) { return Object.assign({}, p, { i: p.i - a }); }); };
+  var panels = cfg.panels.map(function (p) {
+    var q = Object.assign({}, p);
+    if (p.v) q.v = cut(p.v);
+    if (p.layers) q.layers = p.layers.map(function (la) { return Object.assign({}, la, { v: cut(la.v) }); });
+    if (p.eras) q.eras = spans(p.eras);
+    if (p.groups) q.groups = points(p.groups);
+    if (p.items) q.items = points(p.items);
+    if (p.annot) q.annot = spans([p.annot])[0];
+    return q;
+  });
+  var eras = spans(cfg.eras), snap = cfg.snap && cfg.snap.filter(function (i) { return i >= a && i <= b; }).map(function (i) { return i - a; });
+  var DATES = cut(cfg.dates), IDX = {}; DATES.forEach(function (d, i) { IDX[d] = i; });
   var narrow = W < 540, L = narrow ? 52 : 70, R = 6;
   var n = DATES.length, step = (W - L - R) / n;
   var X = function (i) { return L + (i + .5) * step; };
   var y = 0, lay = [];
-  cfg.panels.forEach(function (p) {
+  panels.forEach(function (p) {
     var head = p.title ? (p.legend && narrow ? 38 : 20) : 0;
     lay.push({ p: p, y0: y, top: y + head, h: p.h });
     y += head + p.h + (p.gap == null ? 14 : p.gap);
@@ -544,7 +515,7 @@ AW.dailyPanels = function (host, W, cfg) {
   var svg = S('svg', { width: W, height: Ht, viewBox: '0 0 ' + W + ' ' + Ht, role: 'img', 'aria-label': cfg.aria });
   var first = lay.find(function (l) { return l.p.type !== 'eras'; });
   var shadeTop = first ? first.top : 0;
-  if (cfg.eras) cfg.eras.forEach(function (e, k) {
+  eras.forEach(function (e, k) {
     var x1 = X(e.i0) - step / 2, x2 = X(e.i1) + step / 2;
     if (k % 2 === 1) S('rect', { x: x1, y: shadeTop, width: x2 - x1, height: bottom - shadeTop, style: 'fill:var(--ink);opacity:.035' }, svg);
   });
@@ -633,7 +604,8 @@ AW.dailyPanels = function (host, W, cfg) {
       if (p.annot) {
         var ax1 = X(p.annot.i0) - step / 2, ax2 = X(p.annot.i1) + step / 2, ay = l.top + 10;
         S('path', { d: 'M' + ax1 + ',' + (ay + 4) + 'V' + ay + 'H' + ax2 + 'V' + (ay + 4), style: 'fill:none;stroke:var(--axis);stroke-width:1' }, svg);
-        var at = tw(p.annot.t, 10.5) < ax2 - ax1 - 6 ? p.annot.t : p.annot.ts;
+        var full = typeof p.annot.t === 'function' ? p.annot.t(p.annot.i0 + a, p.annot.i1 + a) : p.annot.t;
+        var at = tw(full, 10.5) < ax2 - ax1 - 6 ? full : p.annot.ts;
         if (tw(at, 10.5) < Math.max(ax2 - ax1 + 60, 80)) S('text', { x: Math.max(L + tw(at, 10.5) / 2, (ax1 + ax2) / 2), y: ay + 15, 'text-anchor': 'middle', class: 'pk', text: at }, svg);
       }
     } else if (p.type === 'line' || p.type === 'step') {
@@ -658,12 +630,18 @@ AW.dailyPanels = function (host, W, cfg) {
     }
     if (p.note) S('text', { x: L + 4, y: l.top + 11, class: 'pk', text: p.note }, svg);
   });
-  (cfg.ticks || []).forEach(function (t) {
+  // Every tick gets its mark. It gets its date only where that fits beside the end dates and the tick before it.
+  var ends = step > 4.4, lw = function (d) { return tw(F.d(d), 10.5); };
+  var free = ends ? L + lw(DATES[0]) + 8 : 0, stop = ends ? W - R - lw(DATES[n - 1]) - 8 : W;
+  (cfg.range ? DATES.filter(function (d) { return F.dp(d).getUTCDay() === 1; }) : cfg.ticks || []).forEach(function (t) {
     var i = IDX[t]; if (i == null) return;
-    S('line', { x1: X(i) - step / 2, x2: X(i) - step / 2, y1: bottom, y2: bottom + 4, class: 'ax' }, svg);
-    S('text', { x: X(i) - step / 2, y: axisY + 12, 'text-anchor': 'middle', class: 'tk', text: F.d(t) }, svg);
+    var x = X(i) - step / 2, half = lw(t) / 2;
+    S('line', { x1: x, x2: x, y1: bottom, y2: bottom + 4, class: 'ax' }, svg);
+    if (x - half < free || x + half > stop) return;
+    S('text', { x: x, y: axisY + 12, 'text-anchor': 'middle', class: 'tk', text: F.d(t) }, svg);
+    free = x + half + 8;
   });
-  if (step > 4.4) {
+  if (ends) {
     S('text', { x: L, y: axisY + 12, 'text-anchor': 'start', class: 'tk', text: F.d(DATES[0]) }, svg);
     S('text', { x: W - R, y: axisY + 12, 'text-anchor': 'end', class: 'tk', text: F.d(DATES[n - 1]) }, svg);
   }
@@ -683,15 +661,15 @@ AW.dailyPanels = function (host, W, cfg) {
     cur = i; ch.style.display = '';
     var x = X(i); chl.setAttribute('x1', x); chl.setAttribute('x2', x);
     dots.forEach(function (d) { d.c.setAttribute('cx', x); d.c.setAttribute('cy', d.l.Y(d.l.vals[i] || 0)); });
-    tipShow(cfg.tip(i, zone), cx, cy);
+    tipShow(cfg.tip(i + a, zone), cx, cy);
   }
   function pick(ev) {
     var r = svg.getBoundingClientRect(), px = ev.clientX - r.left, py = ev.clientY - r.top;
     var zone = zoneOf(py);
     var i = Math.max(0, Math.min(n - 1, Math.floor((px - L) / step)));
-    if ((zone === 'lanes' || zone === 'marks') && cfg.snap) {
+    if ((zone === 'lanes' || zone === 'marks') && snap) {
       var f = (px - L) / step - .5, tol = Math.max(1.5, 10 / step), best = null;
-      cfg.snap.forEach(function (gi) { var dd = Math.abs(gi - f); if (dd <= tol && (!best || dd < best.d)) best = { d: dd, i: gi }; });
+      snap.forEach(function (gi) { var dd = Math.abs(gi - f); if (dd <= tol && (!best || dd < best.d)) best = { d: dd, i: gi }; });
       if (best) i = best.i; else zone = 'data';
     }
     show(i, zone, ev.clientX, ev.clientY);
@@ -709,7 +687,7 @@ AW.dailyPanels = function (host, W, cfg) {
     cur = ev.key === 'Home' ? 0 : ev.key === 'End' ? n - 1 : Math.max(0, Math.min(n - 1, cur + (ev.key === 'ArrowLeft' ? -1 : 1)));
     var r = svg.getBoundingClientRect();
     show(cur, 'data', r.left + X(cur), r.top + 40);
-    if (cfg.say) live.textContent = cfg.say(cur);
+    if (cfg.say) live.textContent = cfg.say(cur + a);
   };
   host.onfocus = function () { var r = svg.getBoundingClientRect(); show(cur, 'data', r.left + X(cur), r.top + 40); };
   host.onblur = function () { hideCh(); tipHide(); };
@@ -768,8 +746,7 @@ AW.ratioTable = function (host, o) {
   var b = H('tbody');
   o.rows.forEach(function (r) {
     var up = r.ratio >= 1, w = r.ratio > 0 ? Math.min(1, Math.abs(Math.log(r.ratio)) / Math.log(maxR)) * 100 : 0;
-    var lab = r.ratio === 0 ? 'stopped' : r.ratio == null ? '–' : (up ? (r.ratio >= 100 ? F.int(r.ratio) : F.dec(r.ratio, 1)) + '×' : '÷' + F.dec(1 / r.ratio, 1));
-    var cell = H('td', { class: 'r' }, [H('div', { class: 'rb' }, [H('s', null, [w ? H('i', { class: up ? null : 'dn', style: { width: w + '%' } }) : null]), H('b', { text: lab })])]);
+    var cell = H('td', { class: 'r' }, [H('div', { class: 'rb' }, [H('s', null, [w ? H('i', { class: up ? null : 'dn', style: { width: w + '%' } }) : null]), H('b', { text: F.ratio(r.ratio) })])]);
     b.appendChild(H('tr', null, [H('td', { class: 'm', text: r.m }), H('td', { class: 'n', text: r.a }), H('td', { class: 'n', text: r.b }), cell]));
   });
   t.appendChild(b);
@@ -819,7 +796,7 @@ AW.calendar = function (host, W, o) {
   var lastMonth = -1, lastCol = -9;
   data.forEach(function (row, k) {
     var pos = dow + k, c = Math.floor(pos / 7), r = pos % 7, d = F.dp(row[0]);
-    if (d.getUTCMonth() !== lastMonth && c - lastCol >= 3) { S('text', { x: L + c * cs + 1, y: 10, class: 'tk', text: MON[d.getUTCMonth()] }, svg); lastMonth = d.getUTCMonth(); lastCol = c; }
+    if (d.getUTCMonth() !== lastMonth && c - lastCol >= 3) { S('text', { x: L + c * cs + 1, y: 10, class: 'tk', text: F.MON[d.getUTCMonth()] }, svg); lastMonth = d.getUTCMonth(); lastCol = c; }
     var b = bin(row[1]);
     var rect = S('rect', { x: L + c * cs + 1, y: T + r * cs + 1, width: cs - 2, height: cs - 2, rx: 2.5, class: 'cell', style: 'fill:' + (b ? 'var(--q' + b + ')' : 'var(--grid)') }, svg);
     bindTip(rect, function (ev) { tipShow({ t1: F.dw(row[0]) + ' ' + row[0].slice(0, 4), rows: [{ c: b ? 'var(--q' + b + ')' : 'var(--grid)', k: 'rect', v: F.int(row[1]), l: o.unit || 'contributions' }] }, ev.clientX, ev.clientY); }, tipHide);
@@ -835,7 +812,7 @@ AW.calendarLegend = function (bins) {
 /* ------------------------------------------------------------ eras and the record day */
 AW.eraList = function (eras) {
   var el = H('div', { class: 'eralist' });
-  eras.forEach(function (e) { el.appendChild(H('span', null, [H('b', { text: String(e.n) }), e.name + ' (' + F.d(e.start) + ' – ' + F.d(e.end) + ')'])); });
+  eras.forEach(function (e) { el.appendChild(H('span', null, [H('b', { text: String(e.n) }), e.name + ' (' + F.d(e.start) + ' – ' + F.d(e.end) + ')', e.oneLine ? H('i', { text: e.oneLine }) : null])); });
   return el;
 };
 AW.eraRows = function (parent, eras) {

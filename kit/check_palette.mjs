@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Check the kit's categorical palette against a chart surface.
 //
-//   node kit/check_palette.mjs                 -> checks the light and dark steps in kit/wrapped.css
+//   node kit/check_palette.mjs                 -> checks the light and dark steps in kit/palette.css
 //   node kit/check_palette.mjs "#aaa,#bbb" --surface "#151514"
 //
 // Checks (computed, never eyeballed):
@@ -64,13 +64,15 @@ if (argv[0] && argv[0].startsWith('#')) {
   const si = argv.indexOf('--surface');
   add(check(argv[0].split(',').map(x => x.trim()), si > -1 ? argv[si + 1] : '#151514', 'palette'));
 } else {
-  const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'wrapped.css'), 'utf8');
+  // the slots are in palette.css; the surfaces they are checked against are the page's fallback backgrounds
+  const read = f => readFileSync(join(dirname(fileURLToPath(import.meta.url)), f), 'utf8');
+  const css = read('palette.css') + read('wrapped.css');
   const block = sel => { const m = css.match(new RegExp(sel.replace(/[.]/g, '\\.') + '\\s*\\{([^}]*)\\}')); if (!m) throw new Error('no block ' + sel); return m[1]; };
   const slots = b => [1, 2, 3, 4, 5, 6, 7, 8].map(k => (b.match(new RegExp('--s' + k + ':(#[0-9a-fA-F]{3,6})')) || [])[1]).filter(Boolean);
   const bg = (b, k) => (b.match(new RegExp(k + ':(#[0-9a-fA-F]{3,6})')) || [])[1];
   const root = block(':root'), rootLight = css.match(/prefers-color-scheme:light\)\{:root\{([^}]*)\}/)[1];
   add(check(slots(block('html.lt .aw')), bg(rootLight, '--fb-bg'), 'light steps'));
-  add(check(slots(block('html.dk .aw')), bg(root, '--fb-bg'), 'dark steps'));
+  add(check(slots(block('.awv,html.dk .aw')), bg(root, '--fb-bg'), 'dark steps'));
 }
 console.log(`\n${total.fails} FAIL, ${total.warns} WARN`);
 process.exit(total.fails ? 1 : 0);

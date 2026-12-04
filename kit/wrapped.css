@@ -25,12 +25,7 @@ html.sa body{margin:0;padding:32px 20px 56px}
   font-family:var(--sans);color:var(--ink);font-size:14px;line-height:1.5;
   max-width:1080px;margin:0 auto;-webkit-font-smoothing:antialiased;
 }
-/* Categorical palette (own values, checked with kit/check_palette.mjs). Slot order is part of the
-   colour-vision safety: neighbours in a stack stay apart. Do not reorder without re-running the check. */
-html.lt .aw{--s1:#2f6fd0;--s2:#e0662a;--s3:#13a08a;--s4:#d49a00;--s5:#d6578f;--s6:#3d8f2f;--s7:#7457d6;--s8:#d64545;
-  --q1:#d6e6fb;--q2:#a9cbf5;--q3:#79acec;--q4:#4a8ce0;--q5:#2f6fd0;--q6:#1f529e;--trk:#d6e6fb}
-html.dk .aw{--s1:#4a8ff0;--s2:#e2702f;--s3:#1fa98f;--s4:#c99300;--s5:#dc6699;--s6:#3f9a32;--s7:#9a83ef;--s8:#e65a5a;
-  --q1:#173a6b;--q2:#1f5299;--q3:#2f6fd0;--q4:#4f8fe8;--q5:#82b2f2;--q6:#b5d2f8;--trk:#1f5299}
+/* The categorical palette (--s1..--s8, --q1..--q6) is in kit/palette.css. */
 .aw *{box-sizing:border-box}
 .aw .eyebrow{font-size:12px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--ink3)}
 .aw h1{font-size:34px;line-height:1.1;font-weight:680;letter-spacing:-.025em;margin:6px 0 12px}
@@ -41,7 +36,7 @@ html.dk .aw{--s1:#4a8ff0;--s2:#e2702f;--s3:#1fa98f;--s4:#c99300;--s5:#dc6699;--s
 .aw .top.has-story{grid-template-columns:minmax(0,1fr) 270px}
 .aw .top .main{min-width:0;container-type:inline-size}
 .aw .story{min-width:0}
-.aw .story .cap{font-size:12px;line-height:1.4;color:var(--ink3);margin-top:8px}
+.aw .story > .cap{font-size:12px;line-height:1.4;color:var(--ink3);margin-top:8px}
 /* section bar */
 .aw .nav{position:sticky;top:0;z-index:20;display:flex;gap:6px;overflow-x:auto;margin-top:30px;padding:9px 0;background:var(--bg);border-bottom:1px solid var(--line);scrollbar-width:none}
 .aw .nav::-webkit-scrollbar{display:none}
@@ -188,6 +183,7 @@ html.dk .aw{--s1:#4a8ff0;--s2:#e2702f;--s3:#1fa98f;--s4:#c99300;--s5:#dc6699;--s
 .aw .era p{margin:4px 0 0;color:var(--ink2);font-size:13px}
 .aw .eralist{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:var(--ink2);margin-top:10px}
 .aw .eralist b{font-weight:650;color:var(--ink);margin-right:5px}
+.aw .eralist i{font-style:normal;color:var(--ink3);margin-left:5px}
 /* record day */
 .aw .day{background:var(--tile);border:1px solid var(--line);border-radius:var(--rad);padding:20px}
 .aw .day .dg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 14px;margin-top:16px}
