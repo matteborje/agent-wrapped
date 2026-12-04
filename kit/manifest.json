@@ -1,0 +1,4 @@
+{
+  "kit": ["palette.css", "wrapped.css", "video.css", "core.js", "wrapped.js", "video.js"],
+  "pageOnly": ["wrapped.css", "wrapped.js"]
+}

@@ -3,8 +3,7 @@
 
     python3 kit/build.py <insights.json> <page.js> -o <out.html> [--story story.json] [--title "..."] [--max-kb 512]
 
-The output inlines the kit (kit/palette.css, kit/wrapped.css, kit/video.css, kit/core.js, kit/wrapped.js,
-kit/video.js), the data (as `var DATA`), the story options (as `var STORY`) and the page script. Pass the
+The output inlines the kit (the files that kit/manifest.json lists, in that order), the data (as `var DATA`), the story options (as `var STORY`) and the page script. Pass the
 same --story file to kit/video.mjs, so the story player on the page and the video show the same scenes.
 A --story file that does not exist yet means no options, so one command serves before and after it is written.
 It makes no network requests. The build fails when:
@@ -42,7 +41,7 @@ def main():
         if problems:
             print("insights check failed:", *("  - " + p for p in problems), sep="\n", file=sys.stderr)
             sys.exit(2)
-    parts = {f"kit/{n}": (KIT / n).read_text() for n in ("palette.css", "wrapped.css", "video.css", "core.js", "wrapped.js", "video.js")}
+    parts = {f"kit/{n}": (KIT / n).read_text() for n in json.loads((KIT / "manifest.json").read_text())["kit"]}
     page = pathlib.Path(a.page).read_text()
     story = json.loads(pathlib.Path(a.story).read_text()) if a.story and pathlib.Path(a.story).exists() else {}
     if not isinstance(story, dict):

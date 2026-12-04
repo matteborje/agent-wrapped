@@ -69,19 +69,20 @@ function findChrome() {
   throw new Error('no Chrome or Chromium found. Install one, or set CHROME_PATH to its binary.')
 }
 
-// The stage page: kit CSS and JS, the data and nothing else. The CSP blocks every network request.
+// The stage page: the kit files of kit/manifest.json that are not for the page only, in its order, the data and
+// nothing else. The CSP blocks every network request.
 export function stageHtml(data, story, landscape) {
-  const kit = (...names) => names.map(n => readFileSync(join(KIT, n), 'utf8')).join('\n')
+  const list = JSON.parse(readFileSync(join(KIT, 'manifest.json'), 'utf8'))
+  const kit = (ext, wrap) => list.kit.filter(n => n.endsWith(ext) && !list.pageOnly.includes(n)).map(n => wrap(readFileSync(join(KIT, n), 'utf8'))).join('\n')
   const blob = v => JSON.stringify(v).replace(/<\//g, '<\\/')
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>agent-wrapped story</title>
 <style>html,body{margin:0;background:#101013;overflow:hidden}
-${kit('palette.css', 'video.css')}</style></head><body>
+${kit('.css', t => t)}</style></head><body>
 <script>var DATA = ${blob(data)}; var STORY = ${blob(story || {})};</script>
-<script>${kit('core.js')}</script>
-<script>${kit('video.js')}</script>
+${kit('.js', t => `<script>${t}</script>`)}
 <script>window.STAGE = AWV.mount(document.body, DATA, { landscape: ${landscape ? 'true' : 'false'}, story: STORY });</script>
 </body></html>
 `
