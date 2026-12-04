@@ -1,6 +1,6 @@
 # insights.json contract
 
-The Synthesize stage writes one file, `runs/<date>/data/insights.json`. The page builder reads only this file. `kit/check_insights.py` checks the structure; `kit/build.py` runs that check before every build.
+The Synthesize stage writes one file, `runs/<date>/data/insights.json`. The page builder and the video kit read only this file. `kit/check_insights.py` checks the structure; `kit/build.py` runs that check before every build.
 
 `examples/demo-insights.json` is a complete, valid example for a fictional person. `python3 examples/make_demo_insights.py --minimal -o /tmp/min.json` writes a second example with Codex only, no GitHub and no baseline. Use both as references.
 
@@ -22,6 +22,7 @@ The Synthesize stage writes one file, `runs/<date>/data/insights.json`. The page
 |---|---|---|
 | `version` | int | Contract version. Now `1`. |
 | `person.displayName` | string | Name shown in the title. Required. |
+| `person.note` | string | Optional. A short note shown in small type on the first and last scene of the story video. The demo uses it to say that the person is fictional. |
 | `title` | string | For example `90 days: 4 Mar – 1 Jun 2026`. |
 | `generatedAt` | ISO datetime | When the data was read. |
 | `tz` | IANA zone | The zone for all local dates and hours. |

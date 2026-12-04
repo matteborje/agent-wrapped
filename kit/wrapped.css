@@ -36,6 +36,23 @@ html.dk .aw{--s1:#4a8ff0;--s2:#e2702f;--s3:#1fa98f;--s4:#c99300;--s5:#dc6699;--s
 .aw h1{font-size:34px;line-height:1.1;font-weight:680;letter-spacing:-.025em;margin:6px 0 12px}
 .aw .lede{font-size:16.5px;line-height:1.5;color:var(--ink2);max-width:60ch;margin:0}
 .aw .meta{font-size:12.5px;color:var(--ink3);margin:12px 0 0;max-width:72ch}
+/* top block: title and hero in the main column, the story player beside it */
+.aw .top{display:grid;grid-template-columns:minmax(0,1fr);gap:26px 40px;align-items:start}
+.aw .top.has-story{grid-template-columns:minmax(0,1fr) 270px}
+.aw .top .main{min-width:0;container-type:inline-size}
+.aw .story{min-width:0}
+.aw .story .cap{font-size:12px;line-height:1.4;color:var(--ink3);margin-top:8px}
+/* section bar */
+.aw .nav{position:sticky;top:0;z-index:20;display:flex;gap:6px;overflow-x:auto;margin-top:30px;padding:9px 0;background:var(--bg);border-bottom:1px solid var(--line);scrollbar-width:none}
+.aw .nav::-webkit-scrollbar{display:none}
+.aw .nav a{flex:none;font-size:12.5px;font-weight:550;color:var(--ink2);text-decoration:none;white-space:nowrap;padding:5px 11px;border-radius:999px;border:1px solid transparent}
+.aw .nav a .num{color:var(--ink3);font-variant-numeric:tabular-nums;margin-right:6px;font-weight:500}
+.aw .nav a:hover{color:var(--ink);border-color:var(--line)}
+.aw .nav a[aria-current]{background:var(--ink);color:var(--bg)}
+.aw .nav a[aria-current] .num{color:inherit;opacity:.7}
+.aw .nav a:focus-visible{outline:2px solid var(--s1);outline-offset:-2px}
+.aw section[data-nav]{scroll-margin-top:58px}
+.aw .segc{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 2px}
 .aw section{margin-top:60px}
 .aw section.first{margin-top:28px}
 .aw h2{font-size:21px;line-height:1.25;font-weight:660;letter-spacing:-.015em;margin:0 0 6px}
@@ -58,6 +75,18 @@ html.dk .aw{--s1:#4a8ff0;--s2:#e2702f;--s3:#1fa98f;--s4:#c99300;--s5:#dc6699;--s
 .aw .tile .sp{margin-top:auto}
 .aw .tile .sp + .kind{margin-top:0}
 .aw .tiles.hero{grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,1fr))}
+/* the hero stacks when its column is narrow (a phone, or beside the story player) */
+@container (max-width:640px){
+  .aw .tiles.hero{grid-template-columns:minmax(0,1fr)}
+  .aw .tiles.hero .tile:not(.lead){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;align-items:center}
+  .aw .tiles.hero .tile:not(.lead) .lab{grid-column:1;grid-row:1}
+  .aw .tiles.hero .tile:not(.lead) .sub{grid-column:1;grid-row:2}
+  .aw .tiles.hero .tile:not(.lead) .val{grid-column:2;grid-row:1 / span 2;margin:0;text-align:right;font-size:23px}
+  .aw .tiles.hero .tile:not(.lead) .sp{display:none}
+  .aw .tiles.hero .tile:not(.lead) .kind{grid-column:1 / -1;padding-top:4px}
+  .aw .tiles.hero .tile .lab{min-height:0}
+  .aw .tiles.hero .tile.lead .val{font-size:52px}
+}
 .aw .tiles.hero .tile .lab{line-height:1.35;min-height:2.7em}
 .aw .tiles.hero .tile.lead .val{font-size:56px;font-weight:680;letter-spacing:-.035em;line-height:1;margin:4px 0 4px;font-variant-numeric:proportional-nums}
 .aw .tiles.hero .tile.lead .lab{font-size:13px}
@@ -196,21 +225,14 @@ html.dk .aw{--s1:#4a8ff0;--s2:#e2702f;--s3:#1fa98f;--s4:#c99300;--s5:#dc6699;--s
 .aw .tt .note{margin-top:7px;color:var(--ink3);font-size:11.5px}
 /* responsive: 728 px chat frame, 390/360 px phones */
 @media (max-width:700px){
+  .aw .top.has-story{grid-template-columns:minmax(0,1fr)}
+  .aw .story{max-width:320px}
   .aw .two{grid-template-columns:minmax(0,1fr)}
   .aw .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
   .aw .day .dg{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (max-width:640px){
   .aw .tiles,.aw .tiles.t3{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .aw .tiles.hero{grid-template-columns:minmax(0,1fr)}
-  .aw .tiles.hero .tile:not(.lead){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;align-items:center}
-  .aw .tiles.hero .tile:not(.lead) .lab{grid-column:1;grid-row:1}
-  .aw .tiles.hero .tile:not(.lead) .sub{grid-column:1;grid-row:2}
-  .aw .tiles.hero .tile:not(.lead) .val{grid-column:2;grid-row:1 / span 2;margin:0;text-align:right}
-  .aw .tiles.hero .tile:not(.lead) .sp{display:none}
-  .aw .tiles.hero .tile:not(.lead) .kind{grid-column:1 / -1;padding-top:4px}
-  .aw .tiles.hero .tile .lab{min-height:0}
-  .aw .tiles.hero .tile.lead .val{font-size:52px}
   .aw .kf .kv{font-size:24px}
   .aw h1{font-size:27px}
   .aw .lede{font-size:15px}

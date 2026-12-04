@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Build one self-contained Wrapped page from the kit, a page script and an insights JSON file.
 
-    python3 kit/build.py <insights.json> <page.js> -o <out.html> [--title "..."] [--max-kb 512]
+    python3 kit/build.py <insights.json> <page.js> -o <out.html> [--story story.json] [--title "..."] [--max-kb 512]
 
-The output inlines kit/wrapped.css, kit/wrapped.js, the data (as `var DATA`) and the page script.
+The output inlines kit/wrapped.css, kit/wrapped.js, the story kit (kit/video.css, kit/video.js), the data
+(as `var DATA`), the story options (as `var STORY`) and the page script. Pass the same --story file to
+kit/video.mjs, so the story player on the page and the video show the same scenes.
 It makes no network requests. The build fails when:
   - the file is larger than --max-kb (default 512 KB, the chat-frame limit),
   - the page or kit reference an external resource (http(s) URLs in src/href/url()/@import/fetch),
@@ -27,6 +29,7 @@ def main():
     ap.add_argument("insights")
     ap.add_argument("page")
     ap.add_argument("-o", "--out", required=True)
+    ap.add_argument("--story", help="story options JSON (docs/FORMAT.md, section 6); default: none")
     ap.add_argument("--title")
     ap.add_argument("--max-kb", type=int, default=512)
     ap.add_argument("--no-check", action="store_true", help="skip the insights structure check")
@@ -40,23 +43,30 @@ def main():
             sys.exit(2)
     css = (KIT / "wrapped.css").read_text()
     kit = (KIT / "wrapped.js").read_text()
+    vcss = (KIT / "video.css").read_text()
+    vkit = (KIT / "video.js").read_text()
     page = pathlib.Path(a.page).read_text()
-    for name, text in (("kit/wrapped.css", css), ("kit/wrapped.js", kit), (a.page, page)):
+    story = json.loads(pathlib.Path(a.story).read_text()) if a.story else {}
+    if not isinstance(story, dict):
+        sys.exit("--story must hold a JSON object")
+    for name, text in (("kit/wrapped.css", css), ("kit/wrapped.js", kit), ("kit/video.css", vcss), ("kit/video.js", vkit), (a.page, page)):
         m = EXTERNAL.search(text)
         if m:
             sys.exit(f"external resource in {name}: {m.group(0)!r}")
 
     # Inline JSON safely: '</' could close the script element early.
     blob = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    sblob = json.dumps(story, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     title = a.title or (data.get("meta") or {}).get("title") or "Wrapped"
     title = title.replace("&", "&amp;").replace("<", "&lt;")
     html = (
         "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
-        f"<title>{title}</title>\n<style>\n{css}</style>\n</head>\n<body>\n"
+        f"<title>{title}</title>\n<style>\n{css}{vcss}</style>\n</head>\n<body>\n"
         "<div class=\"aw\" id=\"aw\"></div>\n"
-        f"<script>\nvar DATA = {blob};\n</script>\n"
+        f"<script>\nvar DATA = {blob};\nvar STORY = {sblob};\n</script>\n"
         f"<script>\n{kit}</script>\n"
+        f"<script>\n{vkit}</script>\n"
         f"<script>\n{page}</script>\n</body>\n</html>\n"
     )
     out = pathlib.Path(a.out)

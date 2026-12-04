@@ -243,18 +243,77 @@ AW.renderAll = function () {
 };
 
 /* ------------------------------------------------------------ page scaffold */
+// The top of the page: title, lede and meta in the main column, and the story player beside it.
+// o.story: {data, options} plays the same scenes as the video (kit/video.js). Leave it out for no player.
+var MAIN = null;
 AW.header = function (o) {
   var h = H('header', null, [H('div', { class: 'eyebrow', text: o.eyebrow }), H('h1', { text: o.title }), o.lede ? H('p', { class: 'lede', text: o.lede }) : null, o.meta ? H('p', { class: 'meta', text: o.meta }) : null]);
-  RT.insertBefore(h, TT);
+  MAIN = H('div', { class: 'main' }, [h]);
+  var top = H('div', { class: 'top' }, [MAIN]);
+  RT.insertBefore(top, TT);
+  if (o.story && global.AWV) {
+    var host = H('div', { class: 'story' });
+    top.classList.add('has-story');
+    top.appendChild(host);
+    try {
+      var pl = global.AWV.player(host, o.story.data, { story: o.story.options || {} });
+      host.appendChild(H('div', { class: 'cap', text: 'Your story, ' + Math.round(pl.stage.duration) + ' seconds. Tap the right side for the next scene, the left side to go back.' }));
+    } catch (e) { top.classList.remove('has-story'); host.remove(); if (global.console) console.warn('story player left out: ' + e.message); }
+  }
   return h;
 };
+// The main column of the top block: the hero goes here, next to the story player.
+AW.main = function () { return MAIN || RT; };
 // A numbered section. Returns the <section>. Pass num null for an unnumbered section.
-AW.section = function (num, title, lede, cls) {
+// nav: a short label for the section bar (default: the title).
+AW.section = function (num, title, lede, cls, nav) {
   var s = H('section', cls ? { class: cls } : null);
+  if (num && title) { s.setAttribute('data-num', num); s.setAttribute('data-nav', nav || title); s.id = 'aw-' + num; }
   if (title) s.appendChild(H('h2', null, [num ? H('span', { class: 'num', text: num }) : null, num ? ' ' : null, title]));
   if (lede) s.appendChild(H('p', { class: 'sl', text: lede }));
   RT.insertBefore(s, TT);
   return s;
+};
+// The section bar: one link per numbered section. It sticks to the top while the page scrolls and marks
+// the section in view. Call it after the last section and before AW.renderAll().
+AW.nav = function () {
+  var secs = Array.prototype.slice.call(RT.querySelectorAll('section[data-nav]'));
+  if (secs.length < 3) return null;
+  var nav = H('nav', { class: 'nav', 'aria-label': 'Sections' }), links = [], cur = -1;
+  var calm = false; try { calm = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+  secs.forEach(function (s) {
+    var a = H('a', { href: '#' + s.id }, [H('span', { class: 'num', text: s.getAttribute('data-num') }), s.getAttribute('data-nav')]);
+    a.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      s.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+      try { history.replaceState(null, '', '#' + s.id); } catch (e) {}
+    });
+    nav.appendChild(a); links.push(a);
+  });
+  RT.insertBefore(nav, secs[0]);
+  var queued = false;
+  function spy() {
+    queued = false;
+    var k = -1, line = nav.getBoundingClientRect().bottom + 24;
+    secs.forEach(function (s, i) { if (s.getBoundingClientRect().top <= line) k = i; });
+    if (k === cur) return;
+    cur = k;
+    links.forEach(function (a, i) { if (i === k) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
+    if (k >= 0) { var a = links[k]; nav.scrollLeft = Math.max(0, a.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2); }
+  }
+  document.addEventListener('scroll', function () { if (!queued) { queued = true; requestAnimationFrame(spy); } }, { passive: true });
+  spy();
+  return nav;
+};
+// A segmented control: items [{label, title}], onPick(index). Returns the element; the first item starts selected.
+AW.segmented = function (label, items, onPick) {
+  var g = H('div', { class: 'segc', role: 'group', 'aria-label': label }), btns = [];
+  items.forEach(function (it, i) {
+    var b = H('button', { class: 'btn', type: 'button', 'aria-pressed': i === 0 ? 'true' : 'false', title: it.title || null, text: it.label });
+    b.addEventListener('click', function () { btns.forEach(function (x, j) { x.setAttribute('aria-pressed', j === i ? 'true' : 'false'); }); onPick(i); });
+    g.appendChild(b); btns.push(b);
+  });
+  return g;
 };
 AW.foot = function (text) { var p = H('p', { class: 'foot', text: text }); RT.insertBefore(p, TT); return p; };
 AW.two = function (parent) { var d = H('div', { class: 'two' }); parent.appendChild(d); return d; };
@@ -303,11 +362,14 @@ AW.figure = function (parent, o) {
   }
   if (o.note) { note = H('div', { class: 'fig-n', text: o.note }); f.appendChild(note); }
   parent.appendChild(f);
+  var draw = null;
   if (o.render) {
     var last = -1;
-    addRenderer(plot, function (force) { var w = hostWidth(plot); if (!w || (w === last && !force)) return; last = w; plot.replaceChildren(); o.render(plot, w); });
+    draw = function (force) { var w = hostWidth(plot); if (!w || (w === last && !force)) return; last = w; plot.replaceChildren(); o.render(plot, w); };
+    addRenderer(plot, draw);
   }
-  return { fig: f, plot: plot, tools: tools, note: note };
+  // redraw(): draw the chart again after its data or range changed
+  return { fig: f, plot: plot, tools: tools, note: note, redraw: function () { hideAllTips(); if (draw) draw(true); } };
 };
 
 /* ------------------------------------------------------------ tiles */
