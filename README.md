@@ -36,7 +36,7 @@ That is the whole list. The video is drawn by a page in headless Chrome and enco
 ## Install
 
 ```bash
-git clone <this repo> ~/agent-wrapped
+git clone <URL of this repo> ~/agent-wrapped
 mkdir -p ~/.claude/skills
 ln -s ~/agent-wrapped/skills/agent-wrapped ~/.claude/skills/agent-wrapped
 ```
