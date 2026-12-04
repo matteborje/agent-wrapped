@@ -9,7 +9,8 @@ export const meta = {
     { title: 'Gap-fill', detail: 'labelled, calibrated estimates for missing days' },
     { title: 'Synthesize', detail: 'one chart-ready insights.json' },
     { title: 'Build', detail: 'bespoke page from the kit, plus the chat summary' },
-    { title: 'QA', detail: 'number audit and visual audit in a real browser' },
+    { title: 'Video', detail: 'the story video from the same insights.json' },
+    { title: 'QA', detail: 'number audit, visual audit in a real browser, video audit' },
     { title: 'Fix', detail: 'apply QA findings' },
   ],
 }
@@ -282,9 +283,17 @@ TASK: Write ONE chart-ready file ${DATA}/insights.json that follows the contract
 Return: the hero numbers, the 12 award titles, which INSIGHTS sections are null and why, and the check output.`, { label: 'synthesize:insights', phase: 'Synthesize', ...MO })
 
 // ---------------------------------------------------------------- Build
+// From here on the stages are creative: Build, Video, the visual and video QA, and Fix.
+// args.buildModel (optional) names the model for them; without it they use args.model, like every other stage.
 phase('Build')
+const MB = A.buildModel ? { model: A.buildModel } : MO
 const HTML = `${DIR}/wrapped.html`
 const CHAT = `${DIR}/wrapped-chat.html`
+const VIDEO = `${DIR}/wrapped.mp4`
+const POSTER = `${DIR}/wrapped-poster.png`
+const STORY = `${DIR}/story.json`
+const BUILD_PAGE = `python3 ${REPO}/kit/build.py ${DATA}/insights.json ${DIR}/page.js -o ${HTML}`
+const RENDER = `nice -n 15 node ${REPO}/kit/video.mjs ${DATA}/insights.json -o ${VIDEO} --poster ${POSTER} --story ${STORY}`
 const BUILD_SCHEMA = {
   type: 'object',
   properties: {
@@ -301,16 +310,46 @@ const BUILD_SCHEMA = {
 }
 const build = await agent(`${BASE}
 INPUT: ${DATA}/insights.json (read only this). Synthesis summary: ${synth}
-TASK: Build the Wrapped page for this person in the fixed format of ${REPO}/docs/FORMAT.md.
+TASK: Build the Wrapped page for this person in the fixed format of ${REPO}/docs/FORMAT.md. The page is a small web app for viewing the result: a story player at the top, a section bar, an interactive timeline, then the sections.
 1. Read ${REPO}/docs/FORMAT.md (section order, copy voice, visual system, host rules) and the kit API in ${REPO}/kit/wrapped.js. If the "dataviz" skill is available, invoke it and follow it; otherwise follow the visual rules in FORMAT.md.
-2. Copy ${REPO}/examples/demo-page.js to ${DIR}/page.js and adapt it: write the section ledes and notes for THIS person's data, drop charts whose data is null, add a bespoke chart only where the data has a story the reference page cannot tell (use kit helpers; keep the visual system). Keep colour-follows-entity: use the slots in meta.tools and keys.
-3. Build: python3 ${REPO}/kit/build.py ${DATA}/insights.json ${DIR}/page.js -o ${HTML} (fails over 512 KB or on any external request).
+2. Copy ${REPO}/examples/demo-page.js to ${DIR}/page.js and adapt it: write the section ledes and notes for THIS person's data, drop charts whose data is null, add a bespoke chart only where the data has a story the reference page cannot tell (use kit helpers; keep the visual system). Keep colour-follows-entity: use the slots in meta.tools and keys. Keep the story player, the section bar and the era buttons of the timeline.
+3. Build: ${BUILD_PAGE} (fails over 512 KB or on any external request). The Video stage adds the story options later.
 4. Chat summary: python3 ${REPO}/kit/chat.py ${DATA}/insights.json -o ${CHAT} (<= ~10 KB, under 2000 px tall).
 5. Palette: node ${REPO}/kit/check_palette.mjs must report 0 FAIL. Run the dataviz skill's validator too when it is available.
-6. Check in a real browser: open file://${HTML} (your own tab only; close it when done) at 728 px and 390 px wide, dark and light colour scheme. Save screenshots to ${DIR}/shots/build-*.png and LOOK at them. Fix overlaps, clipped labels, overflow and empty charts. Zero console errors. Hover the timeline and one weekly chart to check tooltips.
-Return the structured result.`, { label: 'build:page', phase: 'Build', schema: BUILD_SCHEMA, ...MO })
+6. Check in a real browser: open file://${HTML} (your own tab only; close it when done) at 728 px and 390 px wide, dark and light colour scheme. Save screenshots to ${DIR}/shots/build-*.png and LOOK at them. Fix overlaps, clipped labels, overflow and empty charts. Zero console errors. Hover the timeline and one weekly chart to check tooltips. Play the story once, pick one era button, and click one link in the section bar.
+Return the structured result.`, { label: 'build:page', phase: 'Build', schema: BUILD_SCHEMA, ...MB })
 
-// ---------------------------------------------------------------- QA (two independent auditors)
+// ---------------------------------------------------------------- Video (the same insights.json as the page)
+phase('Video')
+const VIDEO_SCHEMA = {
+  type: 'object',
+  properties: {
+    made: { type: 'boolean', description: 'false when Chrome or ffmpeg is missing; say which in warnings' },
+    seconds: { type: 'number' },
+    sizeMB: { type: 'number' },
+    renderSeconds: { type: 'number' },
+    scenes: LIST,
+    scenesLeftOut: { ...LIST, description: 'scene key and why (no data, or skipped in story.json)' },
+    story: { type: 'string', description: 'the story.json you wrote, and why you chose those awards and lines' },
+    frames: LIST,
+    warnings: LIST,
+  },
+  required: ['made', 'seconds', 'sizeMB', 'renderSeconds', 'scenes', 'scenesLeftOut', 'story', 'frames', 'warnings'],
+}
+const video = await agent(`${BASE}
+INPUT: ${DATA}/insights.json (read only this). The page ${HTML} is built already${build ? '' : ' (the build stage reported nothing; check that the file exists)'}.
+TASK: Make the story video for this person: a short vertical video (1080 x 1920, under one minute, no audio) with the same numbers as the page. The kit draws it; you choose what it tells.
+1. Read section 6 of ${REPO}/docs/FORMAT.md (scenes, story options, checks) and the header of ${REPO}/kit/video.mjs. Do not edit the kit.
+2. Stills first (a few seconds): node ${REPO}/kit/video.mjs ${DATA}/insights.json --stills ${DIR}/shots/story. It writes one PNG per scene and prints a WARNING for a scene that holds more than fits. LOOK at every still (make a copy at most 1568 px on the long side before you read it).
+3. Write ${STORY}: {"awards": [three indexes into insights.awards], "kicker": "...", "outro": "...", "skip": [scene keys]}. Pick the three awards that are the most surprising and the easiest to read in three seconds (short big number, short sentence). "kicker" is the line under the day count on the first scene; "outro" is the last line. Both follow the copy voice in FORMAT.md: second person, plain, no hype, at most 6 words. Skip a scene only when its still reads badly and insights.json cannot be shortened. Run the stills again with --story ${STORY} and look again.
+4. Render, one render at a time: ${RENDER}. If Chrome or ffmpeg is missing, do not install anything: return made=false with the reason in warnings.
+5. Check the file: ffprobe (duration, 1080x1920, no audio stream, size). Extract 10 frames with ffmpeg at even steps plus two frames 0.3 s after a scene starts (a transition), into ${DIR}/shots/video-*.png, and LOOK at them: no clipped or overlapping text, numbers equal to insights.json, estimates labelled, dollars called API-equivalent value.
+6. Rebuild the page with the same story, so its player shows the video's scenes: ${BUILD_PAGE} --story ${STORY}.
+Return the structured result.`, { label: 'video:story', phase: 'Video', schema: VIDEO_SCHEMA, ...MB })
+const hasVideo = !!(video && video.made)
+if (!hasVideo) log(`No video: ${video && video.warnings ? video.warnings.join('; ') : 'the video stage returned nothing'}`)
+
+// ---------------------------------------------------------------- QA (independent auditors: numbers, page, video)
 phase('QA')
 const QA_SCHEMA = {
   type: 'object',
@@ -320,7 +359,7 @@ const QA_SCHEMA = {
   },
   required: ['issues', 'summary'],
 }
-const [numbers, visual] = await parallel([
+const [numbers, visual, film] = await parallel([
   () => agent(`${BASE}
 TASK: Adversarial number audit of ${HTML} (built from ${DATA}/insights.json and ${DIR}/page.js). Assume numbers are wrong until traced. Read "Synthesis and copy" in ${PIT}.
 - Extract every number, date and claim shown (hero, ledes, chart labels, tooltip data, awards, record day, appendix). Trace each to insights.json AND back to the source dataset in ${DATA}/ (respect each dataset's "verification" object). Recompute at least 15 key figures yourself with a script in ${DIR}/verify/.
@@ -331,25 +370,37 @@ Do not edit files. Return issues with exact fixes.`, { label: 'qa:numbers', phas
 TASK: Visual, interaction and accessibility audit of ${HTML} against ${REPO}/docs/FORMAT.md. Builder notes: ${build ? JSON.stringify({ sections: build.sections, knownIssues: build.knownIssues }) : 'none'}.
 - If the "dataviz" skill is available, invoke it and check every chart against its rules; otherwise use the visual rules in FORMAT.md.
 - Open file://${HTML} in a real browser (your own tab; close it after). Widths 728, 390 and 1200; dark and light. Hover tooltips and the shared timeline crosshair; arrow keys on a focused chart; table toggles; the collapsed appendix; console errors. Screenshots to ${DIR}/shots/qa-*.png; look at them.
+- The app parts: the story player (play, pause, next and previous scene by tap and by arrow keys, full screen where the browser allows it, no animation with prefers-reduced-motion); the section bar (sticks while scrolling, marks the section in view, each link scrolls to its section, scrolls sideways at 390 px without widening the page); the era buttons (the timeline shows only that era, tooltips name the right day, the first button restores all days).
 - Host rules: no background on html/body/outer element in host mode; no outer card or banner; no 100vh; fixed chart heights; inner boxes padded >= 16px with var(--radius); theme variables with fallbacks; < 512 KB; no external requests. Also open ${CHAT}: <= ~10 KB, under 2000 px tall at 728 px.
 - Judge taste: is the timeline the clear centrepiece, does it feel like a premium Wrapped, is anything cluttered, illegible or colour-only, does colour follow the same tool on every chart.
-Do not edit files. Return issues with exact fixes.`, { label: 'qa:visual', phase: 'QA', schema: QA_SCHEMA, ...MO }),
+Do not edit files. Return issues with exact fixes.`, { label: 'qa:visual', phase: 'QA', schema: QA_SCHEMA, ...MB }),
+  () => hasVideo ? agent(`${BASE}
+TASK: Audit the story video ${VIDEO} (made from ${DATA}/insights.json with ${STORY}) against section 6 of ${REPO}/docs/FORMAT.md. Maker notes: ${JSON.stringify({ scenes: video.scenes, scenesLeftOut: video.scenesLeftOut, warnings: video.warnings })}.
+- ffprobe: 1080 x 1920, under 60 s, no audio stream, plays from the first frame (faststart). Note the size.
+- Extract one frame per second with ffmpeg (run it under "nice -n 15") into ${DIR}/shots/qa-video/, make copies at most 1568 px on the long side, and LOOK at one frame from every scene plus the frame 0.3 s after each scene starts.
+- Flag: clipped, overlapping or unreadable text; a scene too short to read (read it aloud once at normal speed); a number that differs from insights.json or from the page; an estimate shown without "estimated" or hatching; dollars called money spent or paid; the person's name used outside the first and last scene; message text, secrets or other people's names; an award that needs context the scene does not give; tool colours that differ from the page.
+- Judge taste: does the first scene make you want to watch, is the timeline scene the centrepiece, is the pace even, would this person want to keep it.
+Do not edit files. Return issues with exact fixes (a story.json change, an insights.json copy change, or a scene to skip).`, { label: 'qa:video', phase: 'QA', schema: QA_SCHEMA, ...MB }) : Promise.resolve(null),
 ])
-const issues = [...(numbers ? numbers.issues : []), ...(visual ? visual.issues : [])]
+const issues = [...(numbers ? numbers.issues : []), ...(visual ? visual.issues : []), ...(film ? film.issues : [])]
 log(`QA found ${issues.length} issues (${issues.filter(i => i.severity === 'blocker').length} blockers)`)
 
 // ---------------------------------------------------------------- Fix
 phase('Fix')
 const fixed = issues.length === 0 ? 'no issues' : await agent(`${BASE}
-TASK: Apply these QA findings to ${DIR}/page.js and, for wrong numbers, to ${DATA}/insights.json (through ${DIR}/scripts/synthesize.py, not by hand). Re-check the source dataset before you change a number; if the QA claim is itself wrong, keep the value and say why.
+TASK: Apply these QA findings to ${DIR}/page.js, to ${STORY} (the story options of the video and the player) and, for wrong numbers, to ${DATA}/insights.json (through ${DIR}/scripts/synthesize.py, not by hand). Re-check the source dataset before you change a number; if the QA claim is itself wrong, keep the value and say why. Do not edit the kit.
 Findings:
 ${issues.map((i, n) => `${n + 1}. [${i.severity}] ${i.where}: ${i.problem} -> ${i.fix}`).join('\n')}
-Then rebuild: python3 ${REPO}/kit/build.py ${DATA}/insights.json ${DIR}/page.js -o ${HTML} and python3 ${REPO}/kit/chat.py ${DATA}/insights.json -o ${CHAT}. Re-open ${HTML} in a real browser (own tab, close after) at 728 and 390 px, dark and light; screenshots to ${DIR}/shots/final-*.png; zero console errors; check that each fix is visible.
-Return: findings fixed, findings rejected with reason, final file sizes.`, { label: 'fix:page', phase: 'Fix', ...MO })
+Then rebuild: ${BUILD_PAGE}${hasVideo ? ` --story ${STORY}` : ''} and python3 ${REPO}/kit/chat.py ${DATA}/insights.json -o ${CHAT}. Re-open ${HTML} in a real browser (own tab, close after) at 728 and 390 px, dark and light; screenshots to ${DIR}/shots/final-*.png; zero console errors; check that each fix is visible.
+${hasVideo ? `If ${STORY} or ${DATA}/insights.json changed, render the video again (one render at a time): ${RENDER}. Extract 10 frames into ${DIR}/shots/final-video-*.png and look at them.` : 'There is no video in this run; skip findings about it.'}
+Return: findings fixed, findings rejected with reason, final file sizes.`, { label: 'fix:page', phase: 'Fix', ...MB })
 
 return {
   html: HTML,
   chat: CHAT,
+  video: hasVideo ? VIDEO : null,
+  poster: hasVideo ? POSTER : null,
+  story: hasVideo ? STORY : null,
   discovery: { github: disc.github.available, gitRepos: disc.gitRepos.count, tools: tools.map(t => t.key), tokenTools: tokenTools.map(t => t.key), warnings: disc.warnings },
   datasets: out.map(o => ({
     key: o.key,
@@ -366,6 +417,7 @@ return {
   gapFill: gapResults,
   synth,
   build,
-  qa: { numbers: numbers && numbers.summary, visual: visual && visual.summary, issueCount: issues.length, blockers: issues.filter(i => i.severity === 'blocker').length },
+  videoStage: video,
+  qa: { numbers: numbers && numbers.summary, visual: visual && visual.summary, video: film && film.summary, issueCount: issues.length, blockers: issues.filter(i => i.severity === 'blocker').length },
   fixed,
 }

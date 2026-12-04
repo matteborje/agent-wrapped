@@ -3,6 +3,7 @@
 // It proves that the script parses, that meta is a pure literal, that the script avoids the clock and
 // randomness (the Workflow runtime throws on them), and that Discover -> Collect wiring starts the
 // expected agents for different machines.
+import { createHash } from 'node:crypto'
 import { readFileSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
@@ -23,7 +24,7 @@ await test('meta is a pure literal that evaluates without any globals', () => {
   const meta = new Function(`"use strict"; return (${metaMatch[1]})`)()
   assert.equal(meta.name, 'agent-wrapped')
   assert.ok(meta.description)
-  assert.deepEqual(meta.phases.map(p => p.title), ['Discover', 'Collect', 'Verify', 'Gap-fill', 'Synthesize', 'Build', 'QA', 'Fix'])
+  assert.deepEqual(meta.phases.map(p => p.title), ['Discover', 'Collect', 'Verify', 'Gap-fill', 'Synthesize', 'Build', 'Video', 'QA', 'Fix'])
 })
 await test('no Date.now(), Math.random() or argless new Date()', () => {
   const code = SRC.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
@@ -45,6 +46,15 @@ await test('every PITFALLS section the prompts name exists, and every repo file 
   for (const m of SRC.matchAll(/\$\{REPO\}\/([\w./-]+\.(?:md|py|mjs|js))/g)) {
     assert.ok(existsSync(fileURLToPath(new URL(`../${m[1]}`, import.meta.url))), `workflow names ${m[1]}, which does not exist`)
   }
+})
+
+// A stopped run resumes from the cache of finished agents. The cache holds a call only while its prompt and
+// options are the same, so one changed character before the Build phase runs every collector again (hours).
+// When you change those stages on purpose, put the new hash here and say so in the PR.
+await test('the stages before Build keep their exact text, so a stopped run can resume from cache', () => {
+  const a = SRC.indexOf('/* args (set by'), b = SRC.indexOf('// ---------------------------------------------------------------- Build')
+  assert.ok(a > 0 && b > a, 'markers not found')
+  assert.equal(createHash('sha256').update(SRC.slice(a, b)).digest('hex'), 'c5de4499eddef8344bfa03c58bb01c29201c2b6199b2a495df195e7dc491c374')
 })
 
 // --- run the body with stubs
@@ -89,6 +99,8 @@ async function simulate(disc, gapsFor = {}, opts = {}) {
     if (kind === 'gapfill') return `estimate for ${key}`
     if (kind === 'synthesize') return 'insights written'
     if (kind === 'build') return { sizeKB: 160, chatSizeKB: 8, sections: [], sectionsLeftOut: [], paletteCheck: '0 FAIL', screenshots: [], consoleErrors: 0, knownIssues: [] }
+    if (kind === 'video') return opts.noVideo ? { made: false, seconds: 0, sizeMB: 0, renderSeconds: 0, scenes: [], scenesLeftOut: [], story: '', frames: [], warnings: ['ffmpeg not found'] }
+      : { made: true, seconds: 58, sizeMB: 3.5, renderSeconds: 150, scenes: ['intro', 'lead'], scenesLeftOut: [], story: '{}', frames: [], warnings: [] }
     if (kind === 'qa') return { issues: opts.qaIssues ? [{ severity: 'minor', where: 'x', problem: 'y', fix: 'z' }] : [], summary: 'ok' }
     if (kind === 'fix') return 'fixed'
     throw new Error(`unexpected agent label ${o.label}`)
@@ -117,7 +129,10 @@ await test('Claude Code + Codex + Cursor (no tokens) + T3 Code (wrapper) with Gi
   assert.ok(!s.labels.includes('collect:tokens-t3-code'), 'wrapper app must not get a token collector (double count)')
   assert.equal(s.labels[0], 'discover:sources')
   assert.ok(!s.labels.some(l => l.startsWith('gapfill:')), 'no gaps -> no gap-fill agents')
-  for (const l of ['synthesize:insights', 'build:page', 'qa:numbers', 'qa:visual']) assert.ok(s.labels.includes(l), `missing ${l}`)
+  for (const l of ['synthesize:insights', 'build:page', 'video:story', 'qa:numbers', 'qa:visual', 'qa:video']) assert.ok(s.labels.includes(l), `missing ${l}`)
+  assert.ok(s.labels.indexOf('build:page') < s.labels.indexOf('video:story') && s.labels.indexOf('video:story') < s.labels.indexOf('qa:numbers'), 'order must be Build, Video, QA')
+  assert.equal(s.result.video, '/r/agent-wrapped/runs/2026-06-01/wrapped.mp4')
+  assert.equal(s.result.html, '/r/agent-wrapped/runs/2026-06-01/wrapped.html')
   assert.ok(!s.labels.includes('fix:page'), 'no QA issues -> no fix agent')
   assert.ok(s.calls.every(c => c.model === undefined), 'model must not be set when args.model is unset')
   assert.ok(s.calls.find(c => c.label === 'collect:gh-prs').prompt.includes('robin-example'))
@@ -143,6 +158,35 @@ await test('A retention gap starts one gap-fill agent per tool, and args.model p
   assert.ok(s.calls.every(c => c.model === 'some-model'), 'every agent gets args.model')
   const synth = s.calls.find(c => c.label === 'synthesize:insights').prompt
   assert.ok(synth.includes('gapfill-claude-code.json'), 'synthesize must read the gap-fill file')
+})
+
+const CREATIVE = ['build:page', 'video:story', 'qa:visual', 'qa:video', 'fix:page']
+await test('args.buildModel sets the model of the creative stages only; the other stages keep args.model', async () => {
+  const s = await simulate(discovery({ agentTools: [tool('codex', true)] }), {}, { qaIssues: true, args: { model: 'work-model', buildModel: 'taste-model' } })
+  for (const l of CREATIVE) assert.equal(s.calls.find(c => c.label === l).model, 'taste-model', `${l} must use args.buildModel`)
+  for (const c of s.calls.filter(c => !CREATIVE.includes(c.label))) assert.equal(c.model, 'work-model', `${c.label} must use args.model`)
+  const only = await simulate(discovery({ agentTools: [tool('codex', true)] }), {}, { qaIssues: true, args: { buildModel: 'taste-model' } })
+  for (const c of only.calls) assert.equal(c.model, CREATIVE.includes(c.label) ? 'taste-model' : undefined, `${c.label}: wrong model when only args.buildModel is set`)
+})
+
+await test('The video and the page share one story file, and Fix renders the video again', async () => {
+  const s = await simulate(discovery({ agentTools: [tool('codex', true)] }), {}, { qaIssues: true })
+  const dir = '/r/agent-wrapped/runs/2026-06-01'
+  const v = s.calls.find(c => c.label === 'video:story').prompt, f = s.calls.find(c => c.label === 'fix:page').prompt
+  assert.ok(v.includes(`kit/video.mjs ${dir}/data/insights.json -o ${dir}/wrapped.mp4 --poster ${dir}/wrapped-poster.png --story ${dir}/story.json`), 'video stage must render with the story file')
+  assert.ok(v.includes(`-o ${dir}/wrapped.html --story ${dir}/story.json`), 'video stage must rebuild the page with the same story file')
+  assert.ok(v.includes('nice -n 15'), 'renders run under nice')
+  assert.ok(f.includes('kit/video.mjs') && f.includes(`--story ${dir}/story.json`), 'fix stage must rebuild the page and render the video with the story file')
+  assert.ok(s.calls.find(c => c.label === 'build:page').prompt.includes('${') === false, 'no unfilled template text')
+})
+
+await test('No Chrome or ffmpeg: the run goes on without a video and without a video audit', async () => {
+  const s = await simulate(discovery({ agentTools: [tool('codex', true)] }), {}, { qaIssues: true, noVideo: true })
+  assert.ok(!s.labels.includes('qa:video'), 'no video -> no video audit')
+  assert.equal(s.result.video, null)
+  assert.ok(s.logs.some(l => /No video: ffmpeg not found/.test(l)), 'the reason is logged')
+  const f = s.calls.find(c => c.label === 'fix:page').prompt
+  assert.ok(!f.includes('kit/video.mjs') && !f.includes('--story'), 'fix must not render a video that does not exist')
 })
 
 await test('A collector that returns null is reported as missing and skips its verifier', async () => {
