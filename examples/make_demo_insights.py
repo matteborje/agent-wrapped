@@ -251,6 +251,8 @@ def build(minimal=False):
         events = [e for e in events if e["lane"] != "projects" and e["title"] != "Codex joins"]
         eras[1] = {**eras[1], "name": "Longer runs", "short": "Longer runs", "oneLine": "You gave the agent bigger tasks and checked in less often."}
         lanes = [l for l in lanes if l["key"] != "projects"]
+        eras[2] = {**eras[2], "oneLine": "Most runs started subagents. Your messages got shorter."}
+        eras[3] = {**eras[3], "oneLine": "Agents checked their own work. You spent your time on review rules and checks."}
 
     repos = [("pantry-app", 0.34), ("ledger-api", 0.27), ("orbit-web", 0.18), ("infra-scripts", 0.1), ("dotfiles", 0.06), ("fieldnotes", 0.05)]
     leader = {
