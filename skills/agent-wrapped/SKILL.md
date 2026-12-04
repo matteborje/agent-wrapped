@@ -18,7 +18,7 @@ Stop and tell the user what is missing if one of these fails:
 
 - The Workflow tool is available in this session.
 - `python3` runs. `node` runs, version 22 or later (video renderer, palette check, test harness).
-- The video needs `ffmpeg` and Chrome or Chromium (`google-chrome`, `chromium`, or the path in `CHROME_PATH`). If one is missing, the run still makes the page; tell the user that the video will be left out and ask whether to continue. Do not install software without asking.
+- The video needs `ffmpeg` and Chrome or Chromium. Run `node REPO/kit/video.mjs --deps`: it looks where the renderer looks (the PATH, `FFMPEG_PATH`, `CHROME_PATH`, the macOS app folders) and exits with code 1 when one is missing. If one is missing, the run still makes the page; tell the user that the video will be left out and ask whether to continue. Do not install software without asking.
 - `gh auth status` succeeds. If it fails, the run still works without GitHub; tell the user the Shipping section will be left out and ask whether to continue.
 
 ## 1. Settings: one question round

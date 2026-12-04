@@ -120,7 +120,7 @@ More: [docs/FORMAT.md](docs/FORMAT.md) (the page recipe), [docs/INSIGHTS.md](doc
 ```
 skills/agent-wrapped/SKILL.md   the skill Claude Code runs
 workflows/wrapped.js            the multi-agent workflow
-kit/                            page kit, story and video kit, build, checks, chat summary
+kit/                            shared core and palette, page kit, story and video kit, build, checks, chat summary
 examples/                       synthetic demo data and the reference page
 docs/                           format, data contract, pitfalls, story
 tests/workflow-harness.mjs      offline test of the workflow wiring

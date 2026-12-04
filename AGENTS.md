@@ -12,8 +12,9 @@ The format is fixed (`docs/FORMAT.md`). The fun stats are found per person.
 
 - `skills/agent-wrapped/SKILL.md`: settings round, timestamps, launch, review, show.
 - `workflows/wrapped.js`: the workflow. Plain JS for the Workflow tool: `meta` must be a pure literal; no `Date.now()`, `Math.random()` or argless `new Date()`; no filesystem access.
+- `kit/core.js`: what the page kit and the story kit share (`window.AWC`): number and date formats, the day and week model of an `insights.json`, metric and estimate labels, paint helpers. A format or a definition lives here once. `kit/palette.css`: the one list of colour slots, for the page and the story.
 - `kit/wrapped.css`, `kit/wrapped.js`: the page kit (`window.AW`). `kit/build.py`: inlines kit, story kit, data, story options and page script into one HTML file. `kit/chat.py`: the compact chat summary. `kit/check_insights.py`: contract check. `kit/check_palette.mjs`: palette check.
-- `kit/video.css`, `kit/video.js`: the story kit (`window.AWV`): the scenes of the video and of the page's story player. Every frame is drawn from a clock value, never from the wall clock. `kit/video.mjs`: renders the scenes to an MP4 with headless Chrome or Chromium and ffmpeg; no npm packages.
+- `kit/video.css`, `kit/video.js`: the story kit (`window.AWV`): the scenes of the video and of the page's story player. Every frame is drawn from a clock value, never from the wall clock. `kit/video.js` alone sets the size of the stage. `kit/video.mjs`: renders the scenes to an MP4 with headless Chrome or Chromium and ffmpeg; no npm packages.
 - `examples/make_demo_insights.py` → `examples/demo-insights.json`: synthetic data for a fictional person. `examples/demo-page.js`: the reference page that every run copies.
 - `docs/FORMAT.md` (page recipe), `docs/INSIGHTS.md` (data contract), `docs/PITFALLS.md` (lessons, referenced by section name from the workflow prompts), `docs/HOW-IT-WAS-MADE.md`.
 
