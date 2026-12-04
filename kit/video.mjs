@@ -100,7 +100,7 @@ function cdp(wsUrl) {
       waits.clear()
       events.forEach(fn => fn({ method: 'closed' }))
     }
-    ws.onerror = () => drop('cannot connect to the browser')
+    ws.onerror = () => drop(ws.readyState === WebSocket.CONNECTING ? 'cannot connect to the browser' : 'the browser closed the connection')
     ws.onclose = () => drop('the browser closed the connection')
     ws.onopen = () => ok({
       send(method, params = {}, sessionId) {
