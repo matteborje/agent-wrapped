@@ -491,21 +491,9 @@ AW.dailyPanels = function (host, W, cfg) {
   var cut = function (v) { return v.slice(a, b + 1); };
   var spans = function (list) { return (list || []).filter(function (e) { return e.i1 >= a && e.i0 <= b; }).map(function (e) { return Object.assign({}, e, { i0: Math.max(e.i0, a) - a, i1: Math.min(e.i1, b) - a }); }); };
   var points = function (list) { return list.filter(function (p) { return p.i >= a && p.i <= b; }).map(function (p) { return Object.assign({}, p, { i: p.i - a }); }); };
-  // What each panel type holds per day, cut to the days shown. A new type adds its cut here and its drawing below;
-  // a type without a cut stops the chart. Callbacks keep whole-window day indexes: the cut puts the offset back.
-  var series = function (p) { return { v: cut(p.v) }; };
-  var CUT = {
-    eras: function (p) { return { eras: spans(p.eras) }; },
-    lanes: function (p) { return { groups: points(p.groups) }; },
-    marks: function (p) { return { items: points(p.items) }; },
-    bars: series, line: series, step: series,
-    stack: function (p) {
-      var an = spans(p.annot ? [p.annot] : [])[0];
-      if (an && typeof an.t === 'function') an.t = function (i0, i1) { return p.annot.t(i0 + a, i1 + a); };
-      return { layers: p.layers.map(function (la) { return Object.assign({}, la, { v: cut(la.v) }); }), annot: an };
-    }
-  };
-  var panels = cfg.panels.map(function (p) { return Object.assign({}, p, CUT[p.type](p)); });
+  // Each panel type cuts its own day data to the days shown, in its drawing branch below. Callbacks keep
+  // whole-window day indexes: the cut puts the offset back.
+  var panels = cfg.panels;
   var tip = function (i, zone) { return cfg.tip(i + a, zone); }, say = cfg.say && function (i) { return cfg.say(i + a); };
   var eras = spans(cfg.eras), snap = cfg.snap && cfg.snap.filter(function (i) { return i >= a && i <= b; }).map(function (i) { return i - a; });
   var DATES = cut(cfg.dates), IDX = {}; DATES.forEach(function (d, i) { IDX[d] = i; });
@@ -542,7 +530,7 @@ AW.dailyPanels = function (host, W, cfg) {
       }
     }
     if (p.type === 'eras') {
-      p.eras.forEach(function (e, k) {
+      spans(p.eras).forEach(function (e, k) {
         var x1 = X(e.i0) - step / 2 + 1, x2 = X(e.i1) + step / 2 - 1, w = x2 - x1;
         S('rect', { x: x1, y: l.top, width: w, height: p.h, rx: 5, style: 'fill:var(--ink);opacity:' + (k % 2 ? .11 : .07) }, svg);
         var full = e.n + '  ' + (e.short || ''), short = String(e.n);
@@ -557,7 +545,7 @@ AW.dailyPanels = function (host, W, cfg) {
         S('line', { x1: L, x2: W - R, y1: Math.round(cy) + .5, y2: Math.round(cy) + .5, class: 'gl' }, svg);
         S('text', { x: L - 8, y: cy + 3.5, 'text-anchor': 'end', text: ln.label }, svg);
       });
-      p.groups.forEach(function (gr) {
+      points(p.groups).forEach(function (gr) {
         var k = p.lanes.findIndex(function (ln) { return ln.k === gr.lane; });
         if (k < 0) return;
         var cy = l.top + k * p.laneH + p.laneH / 2, cx = X(gr.i);
@@ -570,11 +558,16 @@ AW.dailyPanels = function (host, W, cfg) {
     if (p.type === 'marks') {
       var cy = l.top + p.h / 2;
       S('line', { x1: L, x2: W - R, y1: Math.round(cy) + .5, y2: Math.round(cy) + .5, class: 'gl' }, svg);
-      p.items.forEach(function (m) {
+      points(p.items).forEach(function (m) {
         S('circle', { cx: X(m.i), cy: cy, r: 4.5, style: m.filled ? 'fill:var(--ink);stroke:var(--bg);stroke-width:1.5;paint-order:stroke' : 'fill:var(--bg);stroke:var(--ink);stroke-width:1.5' }, svg);
       });
       return;
     }
+    if (p.type === 'stack') {
+      var an = spans(p.annot ? [p.annot] : [])[0], at0 = p.annot && p.annot.t;
+      if (an && typeof at0 === 'function') an.t = function (i0, i1) { return at0(i0 + a, i1 + a); };
+      p = Object.assign({}, p, { layers: p.layers.map(function (la) { return Object.assign({}, la, { v: cut(la.v) }); }), annot: an });
+    } else p = Object.assign({}, p, { v: cut(p.v) });
     var vals = p.type === 'stack' ? p.layers[0].v.map(function (_, i) { return p.layers.reduce(function (s, la) { return s + (la.v[i] || 0); }, 0); }) : p.v;
     var vmax = Math.max.apply(null, vals.map(function (v) { return v || 0; }));
     var pIdx = argmax(vals), pLab = p.peak ? (p.fmt || F.int)(vals[pIdx]) + ' · ' + F.d(DATES[pIdx]) : '';

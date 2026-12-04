@@ -11,6 +11,7 @@ const { rowRatio, F, model } = window.AWC
 // A change says "stopped" only when the measure ended at zero
 assert.equal(F.ratio(rowRatio({ a: 10, b: 0, ratio: 0 })), 'stopped')
 assert.equal(F.ratio(rowRatio({ a: 10, b: 0.03, ratio: 0 })), '÷333.3', 'a ratio that only rounds to 0 is not a stop')
+assert.equal(rowRatio({ a: 10, b: null, ratio: null }), null, 'a missing value is no change, not a stop')
 assert.equal(rowRatio({ a: 2, b: 5, ratio: 2.5 }), 2.5)
 assert.equal(rowRatio({ a: 2, b: 5 }), 2.5, 'no stored ratio: from the values')
 assert.equal(rowRatio({ a: 0, b: 5 }), null, 'no ratio from a start at 0')

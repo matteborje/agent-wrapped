@@ -75,8 +75,9 @@ var KIND = { estimated: 'Estimated', mixed: 'Measured + estimated' };
 // daily count fields, in the order a chart prefers them, and their labels
 var LABEL = { prsMerged: 'PRs merged', commits: 'Work commits', typedMsgs: 'Messages you typed', agentRuns: 'Agent runs' };
 // The change of a comparison row {a, b, ratio}. A stored ratio may be rounded to 0 while b is not 0 (10 -> 0.03
-// is stored as 0), so a stored 0 is worked out from the values: the result is 0 ("stopped") only when b is 0.
-function rowRatio(r) { return r.ratio || (r.a ? r.b / r.a : null); }
+// is stored as 0), so a stored 0 is worked out from the values: the result is 0 ("stopped") only when b is 0,
+// and null ("–") when a value is missing.
+function rowRatio(r) { return r.ratio || (r.a && r.b != null ? r.b / r.a : null); }
 function model(DATA) {
   var M = DATA.meta, D = DATA.daily || [], TOOLS = M.tools || [];
   var m = { M: M, D: D, N: D.length, TOOLS: TOOLS, TOK: TOOLS.filter(function (t) { return t.hasTokens; }), LABEL: LABEL, KIND: KIND };

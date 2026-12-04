@@ -73,7 +73,7 @@ function findChrome() {
 // nothing else. The CSP blocks every network request.
 export function stageHtml(data, story, landscape) {
   const list = JSON.parse(readFileSync(join(KIT, 'manifest.json'), 'utf8'))
-  const kit = (ext, wrap) => list.kit.filter(n => n.endsWith(ext) && !list.pageOnly.includes(n)).map(n => wrap(readFileSync(join(KIT, n), 'utf8'))).join('\n')
+  const kit = (ext, wrap) => list.kit.filter(e => e.file.endsWith(ext) && !e.pageOnly).map(e => wrap(readFileSync(join(KIT, e.file), 'utf8'))).join('\n')
   const blob = v => JSON.stringify(v).replace(/<\//g, '<\\/')
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">

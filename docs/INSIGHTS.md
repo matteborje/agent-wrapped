@@ -121,7 +121,7 @@ All optional.
 - `unit`: unit economics, for example `valuePerMergedPR`, `valuePerTypedMsg`, `toolCallsPerTypedMsg`.
 - `cache`: `{measuredValue, valueWithoutCaching, savedNet, savedGross, writePremium, hitShare {tool: share}}`.
 - `split`: `[{label, n, parts [{tool, v}]}]` for share bars.
-- `firstVsLast`: `{h1, h2, rows [{metric, a, b, unit, ratio}], note}`. First 30 days against last 30 days, per-day averages.
+- `firstVsLast`: `{h1, h2, rows [{metric, a, b, unit, ratio}], note}`. First 30 days against last 30 days, per-day averages. Store `ratio` unrounded (`b / a`): `a` and `b` may be rounded for display, and a ratio from rounded values is wrong for small `b`.
 - `beforeAfter`: the same shape, baseline against window. null when there is no baseline.
 - `delegation`: `[{label, share, detail}]`.
 - `setup`: `{daily {rulesWords [], skills [], ruleVersions []}, hookChanges [{date, change, count, tool, what}], tiles [{label, value, sub}]}`. Daily arrays have one value per window day.

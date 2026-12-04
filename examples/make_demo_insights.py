@@ -278,7 +278,7 @@ def build(minimal=False):
 
     def row(metric, f, unit="count"):
         a, b = avg(first, f), avg(last, f)
-        return {"metric": metric, "a": round(a, 2), "b": round(b, 2), "unit": unit, "ratio": round(b / a, 2) if a else None}
+        return {"metric": metric, "a": round(a, 2), "b": round(b, 2), "unit": unit, "ratio": round(b / a, 6) if a else None}
 
     fvl_rows = [row("Messages you typed per day", "typedMsgs"), row("Agent runs per day", "agentRuns"), row("Subagents per day", "subagents"), row("Agent hours per day", "agentHours")]
     if gh:

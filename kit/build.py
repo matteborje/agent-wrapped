@@ -41,7 +41,7 @@ def main():
         if problems:
             print("insights check failed:", *("  - " + p for p in problems), sep="\n", file=sys.stderr)
             sys.exit(2)
-    parts = {f"kit/{n}": (KIT / n).read_text() for n in json.loads((KIT / "manifest.json").read_text())["kit"]}
+    parts = {f"kit/{n}": (KIT / n).read_text() for n in (e["file"] for e in json.loads((KIT / "manifest.json").read_text())["kit"])}
     page = pathlib.Path(a.page).read_text()
     story = json.loads(pathlib.Path(a.story).read_text()) if a.story and pathlib.Path(a.story).exists() else {}
     if not isinstance(story, dict):
